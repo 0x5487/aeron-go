@@ -271,3 +271,21 @@ func TestLengthAndRawDataFieldCopyString(t *testing.T) {
 		})
 	}
 }
+
+func TestRawDataFieldWrapsAtTheOffset(t *testing.T) {
+	t.Parallel()
+	raw := make([]byte, 64)
+	for i := range raw {
+		raw[i] = byte(i)
+	}
+	buf := atomic.MakeBuffer(raw)
+
+	var f RawDataField
+	assert.Equal(t, 12, f.Wrap(buf, 16, 12))
+
+	assert.Equal(t, unsafe.Pointer(&raw[16]), f.Get().Ptr())
+	assert.Equal(t, int32(12), f.Get().Capacity())
+	got := make([]byte, 12)
+	f.Get().GetBytes(0, got)
+	assert.Equal(t, raw[16:28], got)
+}

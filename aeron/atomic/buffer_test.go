@@ -17,6 +17,7 @@ limitations under the License.
 package atomic
 
 import (
+	"fmt"
 	"github.com/stretchr/testify/assert"
 	"testing"
 	"unsafe"
@@ -149,5 +150,32 @@ func TestPutBytesArrayRoundTripAndBounds(t *testing.T) {
 		want := make([]byte, 100)
 		copy(want[4:], src[6:6+n])
 		assert.Equal(t, want, dst, "len=%d", n)
+	}
+}
+
+func TestPutBytesArrayZeroLengthAtTheEndOfTheSource(t *testing.T) {
+	t.Parallel()
+	src := make([]byte, 100)
+	dst := []byte{1, 2, 3, 4, 5, 6, 7, 8}
+	// srcint32 == len(src) is a legal start for an empty copy (Java's putBytes with length 0 is a no-op); the
+	// address &src[100] must not be taken.
+	assert.NotPanics(t, func() { MakeBuffer(dst).PutBytesArray(4, &src, 100, 0) })
+	assert.Equal(t, []byte{1, 2, 3, 4, 5, 6, 7, 8}, dst)
+}
+
+func TestMakeBufferRejectsAnUnknownType(t *testing.T) {
+	t.Parallel()
+	for name, arg := range map[string]interface{}{
+		"uintptr": uintptr(0x1000),
+		"string":  "abc",
+		"int":     5,
+	} {
+		arg := arg
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			want := fmt.Sprintf("%T", arg)
+			assert.PanicsWithValue(t, "atomic.MakeBuffer: unsupported argument type "+want, func() { MakeBuffer(arg) })
+			assert.PanicsWithValue(t, "atomic.MakeBuffer: unsupported argument type "+want, func() { MakeBuffer(arg, 8) })
+		})
 	}
 }

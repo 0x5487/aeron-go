@@ -51,3 +51,15 @@ func TestStartedProcessSurvivesTheEndOfTheCallersThread(t *testing.T) {
 		}
 	}, 500*time.Millisecond, 5*time.Millisecond, "the process ended with the thread that started it")
 }
+
+func TestExitedIsClosedWhenTheProcessEnds(t *testing.T) {
+	t.Parallel()
+	exited, err := startProcess(exec.Command("true"))
+	require.NoError(t, err)
+
+	select {
+	case <-exited:
+	case <-time.After(30 * time.Second):
+		t.Fatal("Exited() was not closed after the process ended")
+	}
+}

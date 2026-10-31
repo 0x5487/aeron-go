@@ -25,6 +25,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"os"
 	"testing"
+	"unsafe"
 )
 
 func TestWrap(t *testing.T) {
@@ -115,4 +116,24 @@ func TestLogBuffers_Meta(t *testing.T) {
 	//t.Logf("defaultFrameHdrLen: %d", meta.DefaultFrameHdrLen.Get())
 
 	assert.Equal(t, meta.Size(), int(util.CacheLineLength*7))
+}
+
+func TestLogBuffers_BufferAddresses(t *testing.T) {
+	lb, err := NewTestingLogbuffer()
+	require.NoError(t, err)
+	t.Cleanup(func() {
+		assert.NoError(t, lb.Close())
+		assert.NoError(t, RemoveTestingLogbufferFile())
+	})
+
+	logLength := int64(TermMinLength)*PartitionCount + int64(LogMetaDataLength)
+	base := lb.mmapFiles[0].GetMemoryPtr()
+	for i := 0; i < PartitionCount; i++ {
+		assert.Equalf(t, unsafe.Add(base, int64(i)*int64(TermMinLength)), lb.Buffer(i).Ptr(), "term %d address", i)
+		assert.Equalf(t, TermMinLength, lb.Buffer(i).Capacity(), "term %d length", i)
+	}
+	assert.Equal(t, unsafe.Add(base, logLength-int64(LogMetaDataLength)), lb.Buffer(LogMetaDataSectionIndex).Ptr(),
+		"meta address")
+	assert.Equal(t, int32(LogMetaDataLength), lb.Buffer(LogMetaDataSectionIndex).Capacity())
+	assert.Equal(t, int32(1024), lb.Meta().TermLen.Get(), "meta flyweight reads the value the helper wrote")
 }
