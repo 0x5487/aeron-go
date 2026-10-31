@@ -55,6 +55,12 @@ type MediaDriver struct {
 	TempDir string
 	cmd     *exec.Cmd
 	cxn     *aeron.Aeron
+	exited  <-chan struct{}
+}
+
+// Exited is closed when the media driver process has ended, however it ended.
+func (mediaDriver MediaDriver) Exited() <-chan struct{} {
+	return mediaDriver.exited
 }
 
 func StartMediaDriver() (*MediaDriver, error) {
@@ -62,7 +68,8 @@ func StartMediaDriver() (*MediaDriver, error) {
 	cmd := setupCmd(tempDir)
 	setupPdeathsig(cmd)
 	logger.Infof("Starting Media Driver with command line: %s", cmd)
-	if err := cmd.Start(); err != nil {
+	exited, err := startProcess(cmd)
+	if err != nil {
 		logger.Error("couldn't start Media Driver: ", err)
 		return nil, err
 	}
@@ -72,7 +79,20 @@ func StartMediaDriver() (*MediaDriver, error) {
 		killMediaDriver(cmd)
 		return nil, err
 	}
-	return &MediaDriver{tempDir, cmd, cxn}, nil
+	return &MediaDriver{tempDir, cmd, cxn, exited}, nil
+}
+
+// startProcess starts cmd and returns a channel that is closed when the process has ended.
+func startProcess(cmd *exec.Cmd) (<-chan struct{}, error) {
+	if err := cmd.Start(); err != nil {
+		return nil, err
+	}
+	exited := make(chan struct{})
+	go func() {
+		_ = cmd.Wait()
+		close(exited)
+	}()
+	return exited, nil
 }
 
 func (mediaDriver MediaDriver) StopMediaDriver() {
