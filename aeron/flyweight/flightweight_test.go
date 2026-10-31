@@ -18,10 +18,14 @@ limitations under the License.
 package flyweight
 
 import (
+	"fmt"
 	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/suite"
+	"strings"
 	"testing"
+	"unsafe"
 )
 
 const (
@@ -211,4 +215,59 @@ func TestFlyweight(t *testing.T) {
 	suite.Run(t, &FlyweightAlignmentTestSuite{shouldAlign: true})
 	suite.Run(t, &FlyweightAlignmentTestSuite{shouldAlign: false})
 	suite.Run(t, new(FlyweightTestSuite))
+}
+
+type setFly struct {
+	FWBase
+	s StringField
+}
+
+func (m *setFly) Wrap(buf *atomic.Buffer, offset int) Flyweight {
+	pos := offset
+	pos += m.s.Wrap(buf, pos, m, false)
+	m.SetSize(pos - offset)
+	return m
+}
+
+func TestStringFieldSet(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{
+		"",
+		"a",
+		"short",
+		strings.Repeat("x", 31),
+		strings.Repeat("y", 32),
+		strings.Repeat("z", 33),
+		strings.Repeat("0123456789", 20),
+	} {
+		value := value
+		t.Run(fmt.Sprintf("len=%d", len(value)), func(t *testing.T) {
+			t.Parallel()
+			raw := make([]byte, 512) // the length field starts at 0, so the field wraps an empty string
+			var f setFly
+			f.Wrap(atomic.MakeBuffer(raw), 0)
+			f.s.Set(value)
+			assert.Equal(t, value, f.s.Get())
+			assert.Equal(t, 4+len(value), f.Size())
+			assert.Equal(t, int32(len(value)), *(*int32)(unsafe.Pointer(&raw[0])))
+			assert.Equal(t, []byte(value), raw[4:4+len(value)])
+			assert.Equal(t, make([]byte, 512-4-len(value)), raw[4+len(value):], "bytes after the value untouched")
+		})
+	}
+}
+
+func TestLengthAndRawDataFieldCopyString(t *testing.T) {
+	t.Parallel()
+	for _, value := range []string{"", "abc", strings.Repeat("q", 40)} {
+		value := value
+		t.Run(fmt.Sprintf("len=%d", len(value)), func(t *testing.T) {
+			t.Parallel()
+			raw := make([]byte, 128)
+			var f LengthAndRawDataField
+			f.Wrap(atomic.MakeBuffer(raw), 0)
+			f.CopyString(value)
+			assert.Equal(t, int32(len(value)), f.Length())
+			assert.Equal(t, []byte(value), raw[4:4+len(value)])
+		})
+	}
 }

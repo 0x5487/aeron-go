@@ -113,3 +113,44 @@ func TestWrap(t *testing.T) {
 	assert.NotEqual(t, int64(31415), buffer.GetInt64Volatile(1))
 	assert.Equal(t, int64(31415), buffer.GetInt64Volatile(0))
 }
+
+func TestPutBytesRoundTripAndOverlap(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int32{0, 1, 3, 8, 9, 63, 64, 100} {
+		src := make([]byte, 128)
+		for i := range src {
+			src[i] = byte(i + 1)
+		}
+		dst := make([]byte, 128)
+		MakeBuffer(dst).PutBytes(5, MakeBuffer(src), 7, n)
+		want := make([]byte, 128)
+		copy(want[5:], src[7:7+n])
+		assert.Equal(t, want, dst, "len=%d", n)
+	}
+
+	// Same buffer, dest after src and overlapping: memmove semantics as in Java's putBytes.
+	got := make([]byte, 64)
+	want := make([]byte, 64)
+	for i := range got {
+		got[i], want[i] = byte(i+1), byte(i+1)
+	}
+	b := MakeBuffer(got)
+	b.PutBytes(3, b, 0, 40)
+	copy(want[3:], want[:40])
+	assert.Equal(t, want, got)
+}
+
+func TestPutBytesArrayRoundTripAndBounds(t *testing.T) {
+	t.Parallel()
+	for _, n := range []int32{0, 1, 3, 8, 9, 63, 64} {
+		src := make([]byte, 100)
+		for i := range src {
+			src[i] = byte(i + 1)
+		}
+		dst := make([]byte, 100)
+		MakeBuffer(dst).PutBytesArray(4, &src, 6, n)
+		want := make([]byte, 100)
+		copy(want[4:], src[6:6+n])
+		assert.Equal(t, want, dst, "len=%d", n)
+	}
+}
