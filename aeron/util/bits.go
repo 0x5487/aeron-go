@@ -76,44 +76,22 @@ func IsPowerOfTwo(value int64) bool {
 	return value > 0 && ((value & (^value + 1)) == value)
 }
 
-// Memcpy will copy length bytes from pointer src to dest
-//go:nocheckptr
-func Memcpy(dest uintptr, src uintptr, length int32) {
-	var i int32
-
-	// batches of 8
-	i8 := length >> 3
-	for ; i < i8; i += 8 {
-		destPtr := unsafe.Pointer(dest + uintptr(i))
-		srcPtr := unsafe.Pointer(src + uintptr(i))
-
-		*(*uint64)(destPtr) = *(*uint64)(srcPtr)
+// Memcpy copies length bytes from src to dest. Like Java's UnsafeBuffer.putBytes (Unsafe.copyMemory) it has memmove
+// semantics: the ranges may overlap. Both arguments stay unsafe.Pointer for the whole copy, so the garbage collector
+// and checkptr see the objects they point into.
+func Memcpy(dest, src unsafe.Pointer, length int32) {
+	if length <= 0 {
+		return
 	}
-
-	// batches of 4
-	i4 := (length - i) >> 2
-	for ; i < i4; i += 4 {
-		destPtr := unsafe.Pointer(dest + uintptr(i))
-		srcPtr := unsafe.Pointer(src + uintptr(i))
-
-		*(*uint32)(destPtr) = *(*uint32)(srcPtr)
-	}
-
-	// remainder
-	for ; i < length; i++ {
-		destPtr := unsafe.Pointer(dest + uintptr(i))
-		srcPtr := unsafe.Pointer(src + uintptr(i))
-
-		*(*int8)(destPtr) = *(*int8)(srcPtr)
-	}
+	copy(unsafe.Slice((*byte)(dest), length), unsafe.Slice((*byte)(src), length))
 }
 
-func MemPrint(ptr uintptr, len int) string {
+// MemPrint formats len bytes starting at ptr as hex, for debugging.
+func MemPrint(ptr unsafe.Pointer, len int) string {
 	var output string
 
 	for i := 0; i < len; i += 1 {
-		ptr := unsafe.Pointer(ptr + uintptr(i))
-		output += fmt.Sprintf("%02x ", *(*int8)(ptr))
+		output += fmt.Sprintf("%02x ", *(*int8)(unsafe.Add(ptr, i)))
 	}
 
 	return output

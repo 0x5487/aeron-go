@@ -8,6 +8,32 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ### Fixed
 
+- **go vet clean, no `uintptr` pointer arithmetic, systests on Aeron 1.53.3** (cloud-perf 129). `go vet ./...` reported
+  18 findings; it exits 0 now and `make check` (new `Makefile`: `go vet ./...` and `go test -race ./...`, JDK 17 for
+  the systests) is the fork's gate.
+  - `util.Memcpy(dest, src unsafe.Pointer, length int32)` replaces the `uintptr` form and is `copy` over
+    `unsafe.Slice`; the `//go:nocheckptr` is gone. Java's `UnsafeBuffer.putBytes` is `Unsafe.copyMemory(srcObject,
+    srcOffset, destObject, destOffset, n)`: the object and its offset travel together so the GC sees the source, and
+    the semantics are memmove. A `uintptr` held in a variable lets the GC free or (for a stack object) move what it
+    points to: `StringField.Set` copied from a local `[]byte` that had no reader after the conversion. The old 8 and
+    4 byte batch loops compared a batch count with a byte offset (so almost everything went byte by byte) and copied
+    front to back, so a copy with dest after src and overlapping gave wrong bytes (`dest = src+1`, 16 bytes: `[0 0 1 2
+    3 4 5 6 7 7 7 7 …]`); now the result equals `copy`, like Java. `MemPrint` takes `unsafe.Pointer`.
+  - `unsafe.Add` replaces every `uintptr(p) + off` stored in a variable: `atomic.Buffer.PutBytes` and
+    `PutBytesArray`, `flyweight` `StringField.Wrap`, `RawDataField.Wrap`, `LengthAndRawDataField.Wrap`, `logbuffer.Wrap`
+    and `NewTestingLogbuffer`. `StringField.Set` copies from `unsafe.StringData(value)` and `PutBytesArray` from
+    `&arr[src]`, so the source is live during the copy; both used to panic (`index out of range`) on an empty string
+    or array (so did `LengthAndRawDataField.CopyString("")`), and now copy nothing. Java's `putBytes` with length 0 is
+    also a no-op.
+  - `atomic.MakeBuffer` no longer accepts a `uintptr` (its only caller was a test; use `unsafe.Pointer`).
+  - `ReadableCounter.isClosed` is `atomic.Bool`: the conductor goroutine sets it in the unavailable-counter handler
+    while the application polls `IsClosed()`, a data race under `-race` found by the systests (Java: `volatile`).
+  - `archive.Control`: the two `return` statements after a `for {}` that cannot end are deleted (`unreachable`).
+  - systests: the media driver is `aeron-all-1.53.3.jar` (sha256 `4c6c8a50...3749ef2`, the version trading-poc runs)
+    instead of the 1.43.0 jar, which is Java 21 bytecode and did not start on JDK 17. Aeron 1.49+ Agrona reaches
+    `jdk.internal.misc.Unsafe`, so the driver gets `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED` (Aeron's own
+    build adds `--add-opens` for the same package). `GetCounterFromChanOrFail` takes `*suite.Suite` (`copylocks`).
+
 - **driver**: unknown driver events are logged once at Warn and skipped instead of `Fatalf` (7371f05). Drivers from
   Aeron 1.49.0 on broadcast `ON_NEXT_AVAILABLE_SESSION_ID` (0x0F0D) to every client; the Java client ignores events it
   does not know, and the fork killed the process. Found in trading-poc experiment 01.

@@ -16,6 +16,7 @@ package counters
 
 import (
 	"fmt"
+	"sync/atomic"
 )
 
 // Aeron.NullValue, but using it directly creates a circular dependency
@@ -27,7 +28,7 @@ type ReadableCounter struct {
 	CounterId      int32
 	metaDataOffset int32
 	valueOffset    int32
-	isClosed       bool
+	isClosed       atomic.Bool // set by the conductor goroutine, read by the application (Java: volatile)
 }
 
 func NewReadableRegisteredCounter(reader *Reader, registrationId int64, counterId int32) (*ReadableCounter, error) {
@@ -36,7 +37,13 @@ func NewReadableRegisteredCounter(reader *Reader, registrationId int64, counterI
 	}
 	metaDataOffset := counterId * MetadataLength
 	valueOffset := counterId * CounterLength
-	return &ReadableCounter{reader, registrationId, counterId, metaDataOffset, valueOffset, false}, nil
+	return &ReadableCounter{
+		Reader:         reader,
+		RegistrationId: registrationId,
+		CounterId:      counterId,
+		metaDataOffset: metaDataOffset,
+		valueOffset:    valueOffset,
+	}, nil
 }
 
 func NewReadableCounter(reader *Reader, counterId int32) (*ReadableCounter, error) {
@@ -60,9 +67,9 @@ func (rc *ReadableCounter) GetWeak() int64 {
 }
 
 func (rc *ReadableCounter) Close() {
-	rc.isClosed = true
+	rc.isClosed.Store(true)
 }
 
 func (rc *ReadableCounter) IsClosed() bool {
-	return rc.isClosed
+	return rc.isClosed.Load()
 }

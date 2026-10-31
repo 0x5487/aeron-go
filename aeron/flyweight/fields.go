@@ -105,13 +105,13 @@ func (fld *StringField) Wrap(buffer *atomic.Buffer, offset int, fly Flyweight, a
 
 	atomic.BoundsCheck(off, 4, buffer.Capacity())
 
-	fld.lenOffset = unsafe.Pointer(uintptr(buffer.Ptr()) + uintptr(off))
+	fld.lenOffset = unsafe.Add(buffer.Ptr(), off)
 	l := *(*int32)(fld.lenOffset)
 
 	atomic.BoundsCheck(off+4, l, buffer.Capacity())
 
 	fld.fly = fly
-	fld.dataOffset = unsafe.Pointer(uintptr(buffer.Ptr()) + uintptr(off+4))
+	fld.dataOffset = unsafe.Add(buffer.Ptr(), off+4)
 	return 4 + int(l) + offsetAdjustment
 }
 
@@ -132,10 +132,10 @@ func (fld *StringField) Set(value string) {
 	prevLen := *(*int32)(fld.lenOffset)
 	*(*int32)(fld.lenOffset) = length
 
-	bArr := []byte(value)
-	srcUptr := unsafe.Pointer(&bArr[0])
-
-	util.Memcpy(uintptr(fld.dataOffset), uintptr(srcUptr), length)
+	if length > 0 {
+		// unsafe.StringData keeps value itself alive for the whole copy; nothing is converted to a uintptr.
+		util.Memcpy(fld.dataOffset, unsafe.Pointer(unsafe.StringData(value)), length)
+	}
 
 	size := fld.fly.Size()
 	size -= int(prevLen)
@@ -148,8 +148,7 @@ type RawDataField struct {
 }
 
 func (f *RawDataField) Wrap(buffer *atomic.Buffer, offset int, length int32) int {
-	ptr := uintptr(buffer.Ptr()) + uintptr(offset)
-	f.buf.Wrap(unsafe.Pointer(ptr), length)
+	f.buf.Wrap(unsafe.Add(buffer.Ptr(), offset), length)
 
 	return int(length)
 }
@@ -195,11 +194,10 @@ func (fld *LengthAndRawDataField) Wrap(buffer *atomic.Buffer, rawOffset int) int
 	offsetAdjustment := int(offset) - rawOffset
 
 	atomic.BoundsCheck(offset, 4, buffer.Capacity())
-	fld.lenOffset = unsafe.Pointer(uintptr(buffer.Ptr()) + uintptr(offset))
+	fld.lenOffset = unsafe.Add(buffer.Ptr(), offset)
 
 	atomic.BoundsCheck(offset+4, fld.Length(), buffer.Capacity())
-	ptr := uintptr(buffer.Ptr()) + uintptr(offset+4)
-	fld.buf.Wrap(unsafe.Pointer(ptr), buffer.Capacity()-offset)
+	fld.buf.Wrap(unsafe.Add(buffer.Ptr(), offset+4), buffer.Capacity()-offset)
 
 	return 4 + int(fld.Length()) + offsetAdjustment
 }

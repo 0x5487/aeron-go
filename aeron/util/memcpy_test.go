@@ -10,7 +10,7 @@ import (
 
 // memcpy is the call under test; the tests only know the (dest, src, length) contract.
 func memcpy(dest, src unsafe.Pointer, length int32) {
-	Memcpy(uintptr(dest), uintptr(src), length)
+	Memcpy(dest, src, length)
 }
 
 func sequence(n int) []byte {
@@ -65,7 +65,7 @@ func TestMemcpyOverlapEqualsCopy(t *testing.T) {
 	}
 }
 
-func memPrint(p unsafe.Pointer, n int) string { return MemPrint(uintptr(p), n) }
+func memPrint(p unsafe.Pointer, n int) string { return MemPrint(p, n) }
 
 func TestMemPrint(t *testing.T) {
 	t.Parallel()

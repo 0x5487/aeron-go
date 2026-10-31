@@ -66,9 +66,6 @@ func MakeBuffer(args ...interface{}) *Buffer {
 
 		// pointer
 		switch reflect.TypeOf(args[0]) {
-		case reflect.TypeOf(uintptr(0)):
-			bufPtr = unsafe.Pointer(args[0].(uintptr))
-
 		case reflect.TypeOf(unsafe.Pointer(nil)):
 			bufPtr = unsafe.Pointer(args[0].(unsafe.Pointer))
 
@@ -273,7 +270,7 @@ func (buf *Buffer) PutBytes(index int32, srcBuffer *Buffer, srcint32 int32, leng
 	BoundsCheck(index, length, buf.length)
 	BoundsCheck(srcint32, length, srcBuffer.length)
 
-	util.Memcpy(uintptr(buf.bufferPtr)+uintptr(index), uintptr(srcBuffer.bufferPtr)+uintptr(srcint32), length)
+	util.Memcpy(unsafe.Add(buf.bufferPtr, index), unsafe.Add(srcBuffer.bufferPtr, srcint32), length)
 }
 
 //go:norace
@@ -318,9 +315,12 @@ func (buf *Buffer) PutBytesArray(index int32, arr *[]byte, srcint32 int32, lengt
 	BoundsCheck(index, length, buf.length)
 	BoundsCheck(srcint32, length, int32(len(*arr)))
 
+	if length == 0 {
+		return
+	}
 	bArr := *arr
 
-	util.Memcpy(uintptr(buf.bufferPtr)+uintptr(index), uintptr(unsafe.Pointer(&bArr[0]))+uintptr(srcint32), length)
+	util.Memcpy(unsafe.Add(buf.bufferPtr, index), unsafe.Pointer(&bArr[srcint32]), length)
 }
 
 // BoundsCheck is helper function to make sure buffer writes and reads to

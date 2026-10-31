@@ -45,7 +45,7 @@ const aeronClientLivenessTimeoutNs = "aeron.client.liveness.timeout"
 // Must match Java's `PUBLICATION_UNBLOCK_TIMEOUT_PROP_NAME`, measured in nanos
 const aeronPublicationUnblockTimeoutNs = "aeron.publication.unblock.timeout"
 
-const jarName = "driver/aeron-all-1.43.0.jar"
+const jarName = "driver/aeron-all-1.53.3.jar"
 
 const mediaDriverClassName = "io.aeron.driver.MediaDriver"
 
@@ -107,6 +107,8 @@ func setupCmd(tempDir string) *exec.Cmd {
 	cmd := exec.Command(
 		"java",
 		"--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
+		// Agrona in Aeron 1.49+ reaches jdk.internal.misc.Unsafe; the same flag the trading-poc drivers use.
+		"--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED",
 		fmt.Sprintf("-D%s=%s", aeronDirPropName, tempDir),
 		fmt.Sprintf("-D%s=true", aeronDirDeleteStartPropName),
 		fmt.Sprintf("-D%s=true", aeronDirDeleteShutdownPropName),
