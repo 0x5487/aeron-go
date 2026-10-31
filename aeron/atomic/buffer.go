@@ -34,6 +34,10 @@ type Buffer struct {
 	length    int32
 }
 
+func unsupportedArgument(arg interface{}) string {
+	return fmt.Sprintf("atomic.MakeBuffer: unsupported argument type %T", arg)
+}
+
 // MakeBuffer takes a variety of argument options and returns a new atomic.Buffer to the best of its ability
 //	Options for calling
 //		MakeAtomicBuffer(Pointer)
@@ -55,6 +59,12 @@ func MakeBuffer(args ...interface{}) *Buffer {
 			arr := ([]byte)(args[0].([]uint8))
 			bufPtr = unsafe.Pointer(&arr[0])
 			bufLen = int32(len(arr))
+
+		case nil:
+			// an untyped nil wraps nothing
+
+		default:
+			panic(unsupportedArgument(args[0]))
 		}
 	case 2:
 		// wrap with length
@@ -72,6 +82,12 @@ func MakeBuffer(args ...interface{}) *Buffer {
 		case reflect.TypeOf(([]uint8)(nil)):
 			arr := ([]byte)(args[0].([]uint8))
 			bufPtr = unsafe.Pointer(&arr[0])
+
+		case nil:
+			// an untyped nil wraps nothing
+
+		default:
+			panic(unsupportedArgument(args[0]))
 		}
 	case 3:
 		// wrap with offset and length

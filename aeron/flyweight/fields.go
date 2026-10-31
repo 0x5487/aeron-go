@@ -132,10 +132,8 @@ func (fld *StringField) Set(value string) {
 	prevLen := *(*int32)(fld.lenOffset)
 	*(*int32)(fld.lenOffset) = length
 
-	if length > 0 {
-		// unsafe.StringData keeps value itself alive for the whole copy; nothing is converted to a uintptr.
-		util.Memcpy(fld.dataOffset, unsafe.Pointer(unsafe.StringData(value)), length)
-	}
+	// unsafe.StringData keeps value itself alive for the whole copy; nothing is converted to a uintptr.
+	util.Memcpy(fld.dataOffset, unsafe.Pointer(unsafe.StringData(value)), length)
 
 	size := fld.fly.Size()
 	size -= int(prevLen)

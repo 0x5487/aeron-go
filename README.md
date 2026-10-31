@@ -101,5 +101,5 @@ default:
 # Development (trading-poc fork)
 
 `make check` runs `go vet ./...` and `go test -race ./...`. The `systests` package starts a real Java media driver
-from `systests/driver/aeron-all-1.53.3.jar` (Aeron 1.53.3, the version trading-poc runs), so it needs **JDK 17** as
-`java` on `PATH`.
+from `systests/driver/aeron-all-1.53.3.jar` (Aeron 1.53.3, the version trading-poc runs), so it needs **JDK 17 or later** as
+`java` on `PATH` (trading-poc runs JDK 25).

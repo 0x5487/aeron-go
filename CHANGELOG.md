@@ -9,8 +9,8 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 ### Fixed
 
 - **go vet clean, no `uintptr` pointer arithmetic, systests on Aeron 1.53.3** (cloud-perf 129). `go vet ./...` reported
-  18 findings; it exits 0 now and `make check` (new `Makefile`: `go vet ./...` and `go test -race ./...`, JDK 17 for
-  the systests) is the fork's gate.
+  18 findings; it exits 0 now and `make check` (new `Makefile`: `go vet ./...` and `go test -race ./...`, JDK 17 or later for
+  the systests, trading-poc runs 25) is the fork's gate.
   - `util.Memcpy(dest, src unsafe.Pointer, length int32)` replaces the `uintptr` form and is `copy` over
     `unsafe.Slice`; the `//go:nocheckptr` is gone. Java's `UnsafeBuffer.putBytes` is `Unsafe.copyMemory(srcObject,
     srcOffset, destObject, destOffset, n)`: the object and its offset travel together so the GC sees the source, and
@@ -25,7 +25,12 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
     `&arr[src]`, so the source is live during the copy; both used to panic (`index out of range`) on an empty string
     or array (so did `LengthAndRawDataField.CopyString("")`), and now copy nothing. Java's `putBytes` with length 0 is
     also a no-op.
-  - `atomic.MakeBuffer` no longer accepts a `uintptr` (its only caller was a test; use `unsafe.Pointer`).
+  - `atomic.MakeBuffer` no longer accepts a `uintptr` (its only caller was a test; use `unsafe.Pointer`), and an
+    argument of any type it does not know (a `uintptr`, a string, an int) now panics with `atomic.MakeBuffer:
+    unsupported argument type <T>` instead of silently returning a buffer with a nil pointer. An untyped `nil` still
+    gives an empty buffer. Java's `UnsafeBuffer` constructors are typed (`byte[]`, `ByteBuffer`, `long`+length), so the
+    compiler rejects an unknown type there; Go has `...interface{}` and rejects it at run time.
+  - `StringField.Set` drops its `length > 0` guard: `util.Memcpy` already returns for `length <= 0`.
   - `ReadableCounter.isClosed` is `atomic.Bool`: the conductor goroutine sets it in the unavailable-counter handler
     while the application polls `IsClosed()`, a data race under `-race` found by the systests (Java: `volatile`).
   - `archive.Control`: the two `return` statements after a `for {}` that cannot end are deleted (`unreachable`).
