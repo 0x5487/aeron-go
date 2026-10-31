@@ -33,6 +33,12 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
     instead of the 1.43.0 jar, which is Java 21 bytecode and did not start on JDK 17. Aeron 1.49+ Agrona reaches
     `jdk.internal.misc.Unsafe`, so the driver gets `--add-exports=java.base/jdk.internal.misc=ALL-UNNAMED` (Aeron's own
     build adds `--add-opens` for the same package). `GetCounterFromChanOrFail` takes `*suite.Suite` (`copylocks`).
+  - systests: the test media driver is forked from a goroutine that owns its OS thread until the driver ended
+    (`startProcess`). `Pdeathsig` kills the child when the thread that forked it ends, and a client conductor locks its
+    thread for good (`runtime.LockOSThread`), so the runtime ends that thread when the conductor stops; a driver forked
+    from such a thread was killed in the middle of a test (`TestShouldGetUnavailableCounterWhenOwningClientIsClosed`
+    failed in 6 of 27 runs, "Shutdown Driver..." in the test output, strace: SIGTERM right after the forking thread
+    exited). `MediaDriver.Exited()` reports the end of the driver.
 
 - **driver**: unknown driver events are logged once at Warn and skipped instead of `Fatalf` (7371f05). Drivers from
   Aeron 1.49.0 on broadcast `ON_NEXT_AVAILABLE_SESSION_ID` (0x0F0D) to every client; the Java client ignores events it

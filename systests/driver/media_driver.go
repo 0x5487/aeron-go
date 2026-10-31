@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"reflect"
+	"runtime"
 	"syscall"
 	"time"
 
@@ -83,15 +84,28 @@ func StartMediaDriver() (*MediaDriver, error) {
 }
 
 // startProcess starts cmd and returns a channel that is closed when the process has ended.
+//
+// Pdeathsig fires when the OS thread that forked the child ends, not when the process ends. Any goroutine can run on
+// any thread, and a client conductor locks its thread for good (runtime.LockOSThread), so the runtime ends that
+// thread when the conductor stops: forking from the calling goroutine's thread killed the media driver in the middle
+// of a test about one run in six. So a goroutine of its own forks the child and keeps its thread until the child
+// ended.
 func startProcess(cmd *exec.Cmd) (<-chan struct{}, error) {
-	if err := cmd.Start(); err != nil {
+	exited := make(chan struct{})
+	started := make(chan error, 1)
+	go func() {
+		runtime.LockOSThread()
+		defer close(exited)
+		if err := cmd.Start(); err != nil {
+			started <- err
+			return
+		}
+		started <- nil
+		_ = cmd.Wait()
+	}()
+	if err := <-started; err != nil {
 		return nil, err
 	}
-	exited := make(chan struct{})
-	go func() {
-		_ = cmd.Wait()
-		close(exited)
-	}()
 	return exited, nil
 }
 
