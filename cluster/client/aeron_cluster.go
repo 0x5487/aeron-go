@@ -502,7 +502,7 @@ func (ac *AeronCluster) onFragment(buffer *atomic.Buffer, offset, length int32, 
 		buf := bytes.Buffer{}
 		buffer.WriteBytes(&buf, offset, length)
 		if err := e.Decode(ac.marshaller, &buf, version, blockLength, rangeCheck); err != nil {
-			logger.Errorf("new leader event decode error: %v", err)
+			logger.Errorf("challenge decode error: %v", err)
 		} else {
 			logger.Warningf("received challenge, corrId=%d clusterSessionId=%d", e.CorrelationId, e.ClusterSessionId)
 		}

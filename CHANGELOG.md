@@ -8,6 +8,12 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ### Fixed
 
+- **cluster client: Challenge decode error log text; gofmt; archive marshaller comment** (trading-poc perp-dev 10-23).
+  The Challenge branch of `AeronCluster.onFragment` logged "new leader event decode error"; it now logs "challenge decode
+  error" (the NewLeaderEvent branch keeps its text). `gofmt -w` on the files `gofmt -l` listed (format only). The
+  `archive.Proxy.marshaller` comment now states the current fact: one per `Archive`, created in `NewArchive`, used only
+  under the Archive's `mtx`, so it needs no lock. No behaviour change.
+
 - **cluster client: one marshaller per `AeronCluster`, not one per process** (trading-poc perp-dev 10-15). `cluster/client`
   kept a package variable `marshaller = codecs.NewSbeGoMarshaller()` that every `AeronCluster` of the process used for
   `sendConnectRequest` and every egress decode. `SbeGoMarshaller` writes each value into its own scratch bytes

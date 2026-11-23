@@ -28,7 +28,7 @@ import (
 type Proxy struct {
 	Publication *aeron.Publication
 	archive     *Archive                // link to parent
-	marshaller  *codecs.SbeGoMarshaller // currently shared as we're not reentrant (but could be here)
+	marshaller  *codecs.SbeGoMarshaller // one per Archive, created in NewArchive; used only under the Archive's mtx, which serializes every RPC, so it needs no lock
 }
 
 // Offer to our request publication with a retry to allow time for the image establishment, some back pressure etc

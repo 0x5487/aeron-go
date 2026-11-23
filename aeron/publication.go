@@ -18,7 +18,6 @@ limitations under the License.
 package aeron
 
 import (
-
 	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/lirm/aeron-go/aeron/logbuffer"
 	"github.com/lirm/aeron-go/aeron/logbuffer/term"
