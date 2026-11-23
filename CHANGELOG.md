@@ -8,6 +8,18 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ### Fixed
 
+- **cluster client: one marshaller per `AeronCluster`, not one per process** (trading-poc perp-dev 10-15). `cluster/client`
+  kept a package variable `marshaller = codecs.NewSbeGoMarshaller()` that every `AeronCluster` of the process used for
+  `sendConnectRequest` and every egress decode. `SbeGoMarshaller` writes each value into its own scratch bytes
+  (`b2`/`b4`/`b8`) and then to the writer, and reads through the same scratch, with no lock. Two clients on different
+  goroutines overwrote each other: one connect request's header `Version` (8) became another's `BlockLength` (16), and
+  another's channel length (50) replaced `ResponseStreamId` (102). The Java consensus module read that as a
+  `SessionConnectRequest` with block length 8 and took four bytes of the channel string as the credentials length, then
+  died with `OutOfMemoryError` in `IngressAdapter.onMessage`. `AeronCluster` now has a `marshaller` field created in
+  `NewAeronCluster`. Java's `AeronCluster` also keeps its encoders and decoders per instance. The other marshallers
+  (`cluster` agent, adapters, snapshot loader and taker, consensus module proxy, `archive`) already belong to one
+  instance or one call and stay.
+
 - **go vet clean, no `uintptr` pointer arithmetic, systests on Aeron 1.53.3** (cloud-perf 129). `go vet ./...` reported
   18 findings; it exits 0 now and `make check` (new `Makefile`: `go vet ./...` and `go test -race ./...`, JDK 17 or later for
   the systests, trading-poc runs 25) is the fork's gate.

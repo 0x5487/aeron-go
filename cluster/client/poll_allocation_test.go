@@ -10,6 +10,7 @@ import (
 	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/lirm/aeron-go/aeron/logbuffer"
 	"github.com/lirm/aeron-go/cluster"
+	"github.com/lirm/aeron-go/cluster/codecs"
 )
 
 // messageRecorder is an EgressListener that records session messages. Every other method panics (nil embedded
@@ -48,6 +49,7 @@ func sessionMessage(clusterSessionID int64, payload string) *atomic.Buffer {
 func newPollTestClient(t *testing.T, listener EgressListener) *AeronCluster {
 	t.Helper()
 	ac := &AeronCluster{
+		marshaller:       codecs.NewSbeGoMarshaller(),
 		egressSub:        aeron.NewSubscription(nil, "aeron:ipc", 1, 1, 1, nil, nil),
 		egressListener:   listener,
 		state:            clientConnected,

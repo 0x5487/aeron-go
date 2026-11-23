@@ -33,7 +33,6 @@ import (
 )
 
 var logger = logging.MustGetLogger("cluster-client")
-var marshaller = codecs.NewSbeGoMarshaller()
 
 var TemporaryError = errors.New("temporary error")
 
@@ -60,7 +59,11 @@ type egressSubscription interface {
 }
 
 type AeronCluster struct {
-	opts                *Options
+	opts *Options
+	// marshaller is this client's own: SbeGoMarshaller writes and reads every value through scratch bytes it owns, so
+	// clients that share one overwrite each other's fields when they run on different goroutines (Java: every
+	// AeronCluster has its own encoders and decoders).
+	marshaller          *codecs.SbeGoMarshaller
 	aeronClient         *aeron.Aeron
 	egressSub           egressSubscription
 	ingressChannel      *aeron.ChannelUri
@@ -151,6 +154,7 @@ func NewAeronCluster(
 
 	client := &AeronCluster{
 		opts:                options,
+		marshaller:          codecs.NewSbeGoMarshaller(),
 		aeronClient:         aeronClient,
 		egressSub:           egressSub,
 		ingressChannel:      &ingressChannel,
@@ -441,10 +445,10 @@ func (ac *AeronCluster) sendConnectRequest(responseChannel string) error {
 		Version:     req.SbeSchemaVersion(),
 	}
 	writer := new(bytes.Buffer)
-	if err := header.Encode(marshaller, writer); err != nil {
+	if err := header.Encode(ac.marshaller, writer); err != nil {
 		return err
 	}
-	if err := req.Encode(marshaller, writer, rangeCheck); err != nil {
+	if err := req.Encode(ac.marshaller, writer, rangeCheck); err != nil {
 		return err
 	}
 	buffer := atomic.MakeBuffer(writer.Bytes())
@@ -495,7 +499,7 @@ func (ac *AeronCluster) onFragment(buffer *atomic.Buffer, offset, length int32, 
 		e := codecs.Challenge{}
 		buf := bytes.Buffer{}
 		buffer.WriteBytes(&buf, offset, length)
-		if err := e.Decode(marshaller, &buf, version, blockLength, rangeCheck); err != nil {
+		if err := e.Decode(ac.marshaller, &buf, version, blockLength, rangeCheck); err != nil {
 			logger.Errorf("new leader event decode error: %v", err)
 		} else {
 			logger.Warningf("received challenge, corrId=%d clusterSessionId=%d", e.CorrelationId, e.ClusterSessionId)
@@ -507,7 +511,7 @@ func (ac *AeronCluster) onNewLeaderEvent(buffer *atomic.Buffer, offset, length i
 	e := codecs.NewLeaderEvent{}
 	buf := bytes.Buffer{}
 	buffer.WriteBytes(&buf, offset, length)
-	if err := e.Decode(marshaller, &buf, version, blockLength, rangeCheck); err != nil {
+	if err := e.Decode(ac.marshaller, &buf, version, blockLength, rangeCheck); err != nil {
 		logger.Errorf("new leader event decode error: %v", err)
 	} else if ac.hasSession() && e.ClusterSessionId == ac.clusterSessionId {
 		ac.leadershipTermId = e.LeadershipTermId
@@ -532,7 +536,7 @@ func (ac *AeronCluster) onSessionEvent(buffer *atomic.Buffer, offset, length int
 	e := codecs.SessionEvent{}
 	buf := bytes.Buffer{}
 	buffer.WriteBytes(&buf, offset, length)
-	if err := e.Decode(marshaller, &buf, version, blockLength, rangeCheck); err != nil {
+	if err := e.Decode(ac.marshaller, &buf, version, blockLength, rangeCheck); err != nil {
 		logger.Errorf("session event decode error: %v", err)
 	} else if ac.state == clientAwaitConnectReply && e.CorrelationId == ac.correlationId {
 		switch e.Code {

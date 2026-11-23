@@ -219,6 +219,7 @@ func newConnectedRig(t *testing.T, leader int32) *clientRig {
 	require.NoError(t, err)
 	rig := &clientRig{driver: &fakeDriver{}, clock: &fakeClock{now: time.Unix(1_000, 0)}, rec: &listenerRecorder{}}
 	rig.ac = &AeronCluster{
+		marshaller:          codecs.NewSbeGoMarshaller(),
 		opts:                &Options{IngressEndpoints: endpoints, IngressStreamId: 101},
 		ingressChannel:      &channel,
 		clusterSessionId:    testSessionID,
@@ -268,8 +269,8 @@ func newLeaderFrame(t *testing.T, session, term int64, leader int32, endpoints s
 		BlockLength: e.SbeBlockLength(), TemplateId: e.SbeTemplateId(), SchemaId: e.SbeSchemaId(), Version: e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(marshaller, &w))
-	require.NoError(t, e.Encode(marshaller, &w, true))
+	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
+	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, true))
 	return atomic.MakeBuffer(w.Bytes())
 }
 
@@ -279,8 +280,8 @@ func sessionEventFrame(t *testing.T, e codecs.SessionEvent) *atomic.Buffer {
 		BlockLength: e.SbeBlockLength(), TemplateId: e.SbeTemplateId(), SchemaId: e.SbeSchemaId(), Version: e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(marshaller, &w))
-	require.NoError(t, e.Encode(marshaller, &w, true))
+	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
+	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, true))
 	return atomic.MakeBuffer(w.Bytes())
 }
 

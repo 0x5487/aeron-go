@@ -23,8 +23,8 @@ func mustEncodeSessionEvent(t *testing.T, e codecs.SessionEvent) *atomic.Buffer 
 		Version:     e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(marshaller, &w))
-	require.NoError(t, e.Encode(marshaller, &w, false))
+	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
+	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, false))
 	return atomic.MakeBuffer(w.Bytes())
 }
 
