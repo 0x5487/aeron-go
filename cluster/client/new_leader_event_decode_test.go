@@ -23,8 +23,9 @@ func mustEncodeNewLeaderEvent(t *testing.T, e codecs.NewLeaderEvent) *atomic.Buf
 		Version:     e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
-	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, false))
+	m := codecs.NewSbeGoMarshaller()
+	require.NoError(t, header.Encode(m, &w))
+	require.NoError(t, e.Encode(m, &w, false))
 	return atomic.MakeBuffer(w.Bytes())
 }
 

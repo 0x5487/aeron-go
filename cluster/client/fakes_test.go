@@ -269,8 +269,21 @@ func newLeaderFrame(t *testing.T, session, term int64, leader int32, endpoints s
 		BlockLength: e.SbeBlockLength(), TemplateId: e.SbeTemplateId(), SchemaId: e.SbeSchemaId(), Version: e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
-	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, true))
+	m := codecs.NewSbeGoMarshaller()
+	require.NoError(t, header.Encode(m, &w))
+	require.NoError(t, e.Encode(m, &w, true))
+	return atomic.MakeBuffer(w.Bytes())
+}
+
+func challengeFrame(t *testing.T, e codecs.Challenge) *atomic.Buffer {
+	t.Helper()
+	header := codecs.MessageHeader{
+		BlockLength: e.SbeBlockLength(), TemplateId: e.SbeTemplateId(), SchemaId: e.SbeSchemaId(), Version: e.SbeSchemaVersion(),
+	}
+	var w bytes.Buffer
+	m := codecs.NewSbeGoMarshaller()
+	require.NoError(t, header.Encode(m, &w))
+	require.NoError(t, e.Encode(m, &w, true))
 	return atomic.MakeBuffer(w.Bytes())
 }
 
@@ -280,8 +293,9 @@ func sessionEventFrame(t *testing.T, e codecs.SessionEvent) *atomic.Buffer {
 		BlockLength: e.SbeBlockLength(), TemplateId: e.SbeTemplateId(), SchemaId: e.SbeSchemaId(), Version: e.SbeSchemaVersion(),
 	}
 	var w bytes.Buffer
-	require.NoError(t, header.Encode(codecs.NewSbeGoMarshaller(), &w))
-	require.NoError(t, e.Encode(codecs.NewSbeGoMarshaller(), &w, true))
+	m := codecs.NewSbeGoMarshaller()
+	require.NoError(t, header.Encode(m, &w))
+	require.NoError(t, e.Encode(m, &w, true))
 	return atomic.MakeBuffer(w.Bytes())
 }
 

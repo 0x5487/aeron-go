@@ -16,9 +16,11 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
   another's channel length (50) replaced `ResponseStreamId` (102). The Java consensus module read that as a
   `SessionConnectRequest` with block length 8 and took four bytes of the channel string as the credentials length, then
   died with `OutOfMemoryError` in `IngressAdapter.onMessage`. `AeronCluster` now has a `marshaller` field created in
-  `NewAeronCluster`. Java's `AeronCluster` also keeps its encoders and decoders per instance. The other marshallers
+  `NewAeronCluster`. Java's `AeronCluster` keeps its message encoders and decoders as fields (`AeronCluster.java:116-124`). The other marshallers
   (`cluster` agent, adapters, snapshot loader and taker, consensus module proxy, `archive`) already belong to one
   instance or one call and stay.
+  Known gap: no test builds the client through `NewAeronCluster` (it needs a media driver), so a constructor that
+  forgets the marshaller is caught only by running a real cluster client (trading-poc e2e).
 
 - **go vet clean, no `uintptr` pointer arithmetic, systests on Aeron 1.53.3** (cloud-perf 129). `go vet ./...` reported
   18 findings; it exits 0 now and `make check` (new `Makefile`: `go vet ./...` and `go test -race ./...`, JDK 17 or later for

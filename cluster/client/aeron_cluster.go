@@ -58,11 +58,13 @@ type egressSubscription interface {
 	Close() error
 }
 
+// AeronCluster is not safe for concurrent use: one goroutine owns a client and calls Poll, Offer and Close. Separate
+// clients may run on separate goroutines, which is why each has its own marshaller.
 type AeronCluster struct {
 	opts *Options
 	// marshaller is this client's own: SbeGoMarshaller writes and reads every value through scratch bytes it owns, so
-	// clients that share one overwrite each other's fields when they run on different goroutines (Java: every
-	// AeronCluster has its own encoders and decoders).
+	// clients that share one overwrite each other's fields when they run on different goroutines (Java keeps its message
+	// encoders and decoders as fields of AeronCluster, AeronCluster.java:116-124).
 	marshaller          *codecs.SbeGoMarshaller
 	aeronClient         *aeron.Aeron
 	egressSub           egressSubscription
