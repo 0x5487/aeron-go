@@ -15,7 +15,7 @@
 package command
 
 import (
-	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/stretchr/testify/suite"
 	"testing"
 )

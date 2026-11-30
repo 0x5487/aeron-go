@@ -70,8 +70,8 @@ import (
 	"fmt"
 	"unsafe"
 
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/util"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/util"
 )
 
 const CounterLength = util.CacheLineLength * 2

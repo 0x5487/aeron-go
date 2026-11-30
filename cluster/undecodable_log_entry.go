@@ -3,8 +3,8 @@ package cluster
 import (
 	"fmt"
 
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
 )
 
 // undecodableLogEntry is a cluster log entry, or a snapshot fragment, that the service cannot decode. It carries

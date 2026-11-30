@@ -9,11 +9,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logbuffer/term"
-	"github.com/0x5487/aeron-go/cluster/codecs"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logbuffer/term"
+	"github.com/lirm/aeron-go/cluster/codecs"
 )
 
 // idleImage is an aeron.Image that never has a fragment. Only BoundedPoll and Poll are implemented; calling any other

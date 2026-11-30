@@ -26,9 +26,9 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/logging"
 	"github.com/google/uuid"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/logging"
 )
 
 // Must match Java's `AERON_DIR_PROP_NAME`

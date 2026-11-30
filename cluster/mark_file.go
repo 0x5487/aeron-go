@@ -4,11 +4,11 @@ import (
 	"os"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron/util"
+	"github.com/lirm/aeron-go/aeron/util"
 
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	// "github.com/0x5487/aeron-go/aeron/util"
-	"github.com/0x5487/aeron-go/aeron/util/memmap"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	// "github.com/lirm/aeron-go/aeron/util"
+	"github.com/lirm/aeron-go/aeron/util/memmap"
 )
 
 const (

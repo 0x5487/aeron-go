@@ -15,7 +15,7 @@
 
 package aeron
 
-import "github.com/0x5487/aeron-go/aeron/logbuffer/term"
+import "github.com/lirm/aeron-go/aeron/logbuffer/term"
 
 // Image is a Java-style interface for the image struct.  This is to allow dependency injection and testing of
 // the many structs that use image, without deviating from the existing function signatures and code structure.

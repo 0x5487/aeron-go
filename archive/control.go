@@ -19,11 +19,11 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logbuffer/term"
-	"github.com/0x5487/aeron-go/archive/codecs"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logbuffer/term"
+	"github.com/lirm/aeron-go/archive/codecs"
 )
 
 const controlFragmentLimit = 10

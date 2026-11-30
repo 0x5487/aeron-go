@@ -1,7 +1,7 @@
 package client
 
 import (
-	"github.com/0x5487/aeron-go/aeron/idlestrategy"
+	"github.com/lirm/aeron-go/aeron/idlestrategy"
 	"go.uber.org/zap/zapcore"
 )
 

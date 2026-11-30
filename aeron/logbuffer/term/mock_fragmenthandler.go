@@ -21,8 +21,8 @@
 package term
 
 import (
-	atomic "github.com/0x5487/aeron-go/aeron/atomic"
-	logbuffer "github.com/0x5487/aeron-go/aeron/logbuffer"
+	atomic "github.com/lirm/aeron-go/aeron/atomic"
+	logbuffer "github.com/lirm/aeron-go/aeron/logbuffer"
 
 	mock "github.com/stretchr/testify/mock"
 )

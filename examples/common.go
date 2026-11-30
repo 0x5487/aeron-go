@@ -19,7 +19,7 @@ package examples
 import (
 	"flag"
 
-	"github.com/0x5487/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron"
 )
 
 var ExamplesConfig = struct {

@@ -15,11 +15,11 @@
 package systests
 
 import (
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/counters"
-	"github.com/0x5487/aeron-go/aeron/testdata"
-	"github.com/0x5487/aeron-go/systests/driver"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/lirm/aeron-go/aeron/testdata"
+	"github.com/lirm/aeron-go/systests/driver"
 	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/suite"
 	"testing"

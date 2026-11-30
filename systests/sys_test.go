@@ -20,15 +20,15 @@ package systests
 import (
 	"flag"
 	"fmt"
-	"github.com/0x5487/aeron-go/systests/driver"
+	"github.com/lirm/aeron-go/systests/driver"
 	"github.com/stretchr/testify/suite"
 	"testing"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logging"
 )
 
 var ExamplesConfig = struct {

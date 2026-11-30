@@ -17,13 +17,13 @@ limitations under the License.
 package aeron
 
 import (
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/counters"
-	"github.com/0x5487/aeron-go/aeron/driver"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/ringbuffer"
-	"github.com/0x5487/aeron-go/aeron/util"
-	"github.com/0x5487/aeron-go/aeron/util/memmap"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/lirm/aeron-go/aeron/driver"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/ringbuffer"
+	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/lirm/aeron-go/aeron/util/memmap"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"os"

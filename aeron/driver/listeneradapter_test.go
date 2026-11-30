@@ -3,7 +3,7 @@ package driver
 import (
 	"testing"
 
-	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.uber.org/zap"

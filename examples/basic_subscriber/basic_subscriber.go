@@ -23,12 +23,12 @@ import (
 	"log"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/idlestrategy"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logging"
-	"github.com/0x5487/aeron-go/examples"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/idlestrategy"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logging"
+	"github.com/lirm/aeron-go/examples"
 )
 
 var logger = logging.MustGetLogger("basic_subscriber")

@@ -1,8 +1,8 @@
 package cluster
 
 import (
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/flyweight"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/flyweight"
 )
 
 type MarkFileHeaderFlyweight struct {

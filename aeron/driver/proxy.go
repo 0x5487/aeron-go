@@ -19,9 +19,9 @@ package driver
 
 import (
 	"errors"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/command"
-	rb "github.com/0x5487/aeron-go/aeron/ringbuffer"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/command"
+	rb "github.com/lirm/aeron-go/aeron/ringbuffer"
 )
 
 // Proxy is a media driver proxy class that is used to send commands

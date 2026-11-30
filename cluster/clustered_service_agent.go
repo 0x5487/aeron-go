@@ -20,16 +20,16 @@ import (
 	goatomic "sync/atomic"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron"
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/counters"
-	"github.com/0x5487/aeron-go/aeron/idlestrategy"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logbuffer/term"
-	"github.com/0x5487/aeron-go/aeron/logging"
-	"github.com/0x5487/aeron-go/aeron/util"
-	"github.com/0x5487/aeron-go/archive"
-	"github.com/0x5487/aeron-go/cluster/codecs"
+	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/lirm/aeron-go/aeron/idlestrategy"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logbuffer/term"
+	"github.com/lirm/aeron-go/aeron/logging"
+	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/lirm/aeron-go/archive"
+	"github.com/lirm/aeron-go/cluster/codecs"
 )
 
 const NullValue = -1

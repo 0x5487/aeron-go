@@ -1,4 +1,4 @@
-module github.com/0x5487/aeron-go
+module github.com/lirm/aeron-go
 
 go 1.20
 

@@ -26,13 +26,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/0x5487/aeron-go/aeron/atomic"
-	"github.com/0x5487/aeron-go/aeron/broadcast"
-	ctr "github.com/0x5487/aeron-go/aeron/counters"
-	"github.com/0x5487/aeron-go/aeron/driver"
-	"github.com/0x5487/aeron-go/aeron/idlestrategy"
-	"github.com/0x5487/aeron-go/aeron/logbuffer"
-	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/lirm/aeron-go/aeron/broadcast"
+	ctr "github.com/lirm/aeron-go/aeron/counters"
+	"github.com/lirm/aeron-go/aeron/driver"
+	"github.com/lirm/aeron-go/aeron/idlestrategy"
+	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/lirm/aeron-go/aeron/logging"
 )
 
 var RegistrationStatus = struct {
