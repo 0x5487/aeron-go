@@ -21,13 +21,13 @@ import (
 	"math"
 	"time"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/idlestrategy"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
-	"github.com/lirm/aeron-go/aeron/logging"
-	"github.com/lirm/aeron-go/archive"
-	"github.com/lirm/aeron-go/archive/examples"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/idlestrategy"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/0x5487/aeron-go/archive"
+	"github.com/0x5487/aeron-go/archive/examples"
 )
 
 var logID = "basic_recording_subscriber"

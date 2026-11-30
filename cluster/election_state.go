@@ -1,8 +1,8 @@
 package cluster
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/counters"
 )
 
 // ElectionState is the code the consensus module writes into its election state counter; the codes are those of Aeron's

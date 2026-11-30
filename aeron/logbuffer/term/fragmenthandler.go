@@ -15,8 +15,8 @@
 package term
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
 )
 
 // FragmentHandler is the main callback interface for received data

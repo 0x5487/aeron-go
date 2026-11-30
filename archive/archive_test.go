@@ -23,10 +23,10 @@ import (
 	"testing"
 	"time"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/idlestrategy"
-	"github.com/lirm/aeron-go/aeron/logging"
-	"github.com/lirm/aeron-go/archive/codecs"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/idlestrategy"
+	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/0x5487/aeron-go/archive/codecs"
 )
 
 // Rather than mock or spawn an archive-media-driver we're just seeing

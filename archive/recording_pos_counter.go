@@ -21,8 +21,8 @@
 package archive
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/counters"
 )
 
 const RECORDING_POSITION_COUNTER_TYPE_ID = 100

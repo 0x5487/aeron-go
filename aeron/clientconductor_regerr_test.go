@@ -4,7 +4,7 @@ import (
 	"errors"
 	"fmt"
 
-	"github.com/lirm/aeron-go/aeron/command"
+	"github.com/0x5487/aeron-go/aeron/command"
 )
 
 // A registration the driver rejected reports the driver's error code through *RegistrationError, so a caller can

@@ -17,9 +17,9 @@ limitations under the License.
 package term
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
-	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/aeron/util"
 )
 
 // Read will attempt to read the next frame from the term and invoke the callback if successful.

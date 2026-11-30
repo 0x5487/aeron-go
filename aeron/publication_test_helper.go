@@ -1,8 +1,8 @@
 package aeron
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
 )
 
 // NewTestingPublication wraps a log buffer made by logbuffer.NewTestingLogbuffer in a Publication that is never

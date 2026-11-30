@@ -21,8 +21,8 @@ import (
 	syncatomic "sync/atomic"
 	"unsafe"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/util"
 )
 
 // Field is the interface for a field in a flyweight wrapper. It expects a preallocated buffer and offset into it, as

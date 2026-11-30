@@ -1,10 +1,18 @@
 # Changelog
 
-This is the trading-poc fork of [lirm/aeron-go](https://github.com/lirm/aeron-go), branch `trading-poc`. It lists the
+This is the trading-poc fork of [lirm/aeron-go](https://github.com/lirm/aeron-go), module `github.com/0x5487/aeron-go`, branch `master`. It lists the
 changes the fork carries on top of upstream (last upstream merge: 8b05ad1, pull request #110). Every change records why
 it was made and where it was found (trading-poc experiments under `docs/labs/aeron/`, tickets under `docs/tickets/`).
 
 ## Unreleased
+
+### Changed
+
+- **Module path is `github.com/0x5487/aeron-go`** (trading-poc, maintainer 2026-11-30). trading-poc now requires the fork
+  from GitHub by commit instead of a local `replace`, which needs the module path to match the repository. Every import
+  moves from `github.com/lirm/aeron-go/...` to `github.com/0x5487/aeron-go/...`; no code changes. Upstream keeps
+  `github.com/lirm/aeron-go`, so upstream merges now also rewrite import paths. The fork's branch is `master`
+  (the `trading-poc` branch was fast-forwarded into it).
 
 ### Fixed
 

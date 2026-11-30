@@ -4,12 +4,12 @@ import (
 	"fmt"
 	"os"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/idlestrategy"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
-	"github.com/lirm/aeron-go/cluster"
-	"github.com/lirm/aeron-go/cluster/codecs"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/idlestrategy"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/cluster"
+	"github.com/0x5487/aeron-go/cluster/codecs"
 )
 
 type EchoService struct {

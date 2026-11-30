@@ -20,8 +20,8 @@ import (
 	"fmt"
 	"time"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/counters"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/counters"
 )
 
 var ansiCls = "\u001b[2J"

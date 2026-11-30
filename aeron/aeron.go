@@ -16,15 +16,15 @@
 package aeron
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/atomic"
 	"time"
 
-	"github.com/lirm/aeron-go/aeron/broadcast"
-	"github.com/lirm/aeron-go/aeron/counters"
-	"github.com/lirm/aeron-go/aeron/driver"
-	"github.com/lirm/aeron-go/aeron/logging"
-	rb "github.com/lirm/aeron-go/aeron/ringbuffer"
-	"github.com/lirm/aeron-go/aeron/util/memmap"
+	"github.com/0x5487/aeron-go/aeron/broadcast"
+	"github.com/0x5487/aeron-go/aeron/counters"
+	"github.com/0x5487/aeron-go/aeron/driver"
+	"github.com/0x5487/aeron-go/aeron/logging"
+	rb "github.com/0x5487/aeron-go/aeron/ringbuffer"
+	"github.com/0x5487/aeron-go/aeron/util/memmap"
 )
 
 // NullValue is used to represent a null value for when some value is not yet set.

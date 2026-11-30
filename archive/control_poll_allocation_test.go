@@ -6,9 +6,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/logbuffer/term"
-	"github.com/lirm/aeron-go/archive/codecs"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/logbuffer/term"
+	"github.com/0x5487/aeron-go/archive/codecs"
 )
 
 // idleControlImage is an aeron.Image with no fragments. Only ControlledPoll is implemented; any other method panics

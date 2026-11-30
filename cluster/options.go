@@ -3,8 +3,8 @@ package cluster
 import (
 	"time"
 
-	"github.com/lirm/aeron-go/aeron/idlestrategy"
-	"github.com/lirm/aeron-go/archive"
+	"github.com/0x5487/aeron-go/aeron/idlestrategy"
+	"github.com/0x5487/aeron-go/archive"
 	"go.uber.org/zap/zapcore"
 )
 

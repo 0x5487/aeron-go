@@ -21,7 +21,7 @@
 package aeron
 
 import (
-	term "github.com/lirm/aeron-go/aeron/logbuffer/term"
+	term "github.com/0x5487/aeron-go/aeron/logbuffer/term"
 	mock "github.com/stretchr/testify/mock"
 )
 

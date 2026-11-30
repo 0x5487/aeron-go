@@ -18,9 +18,9 @@ package broadcast
 
 import (
 	"fmt"
-	"github.com/lirm/aeron-go/aeron/atomic"
-	rb "github.com/lirm/aeron-go/aeron/ringbuffer"
-	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	rb "github.com/0x5487/aeron-go/aeron/ringbuffer"
+	"github.com/0x5487/aeron-go/aeron/util"
 )
 
 var BufferDescriptor = struct {

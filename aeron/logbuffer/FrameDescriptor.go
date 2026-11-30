@@ -17,7 +17,7 @@ limitations under the License.
 package logbuffer
 
 import (
-	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/atomic"
 )
 
 const (

@@ -18,7 +18,7 @@ package codecs
 import (
 	"bytes"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/atomic"
 )
 
 // rangeCheck is passed to every generated Encode in this package: the cluster protocol is always range

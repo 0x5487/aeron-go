@@ -17,7 +17,7 @@ package examples
 import (
 	"flag"
 
-	"github.com/lirm/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron"
 )
 
 // Config defaults

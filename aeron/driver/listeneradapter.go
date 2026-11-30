@@ -19,11 +19,11 @@ package driver
 import (
 	"strings"
 
-	"github.com/lirm/aeron-go/aeron/logging"
+	"github.com/0x5487/aeron-go/aeron/logging"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/broadcast"
-	"github.com/lirm/aeron-go/aeron/command"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/broadcast"
+	"github.com/0x5487/aeron-go/aeron/command"
 )
 
 var logger = logging.MustGetLogger("driver")

@@ -19,7 +19,7 @@ package rb
 import (
 	"fmt"
 
-	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/0x5487/aeron-go/aeron/util"
 )
 
 var RecordDescriptor = struct {

@@ -19,9 +19,9 @@ package logbuffer
 import (
 	"unsafe"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/logging"
-	"github.com/lirm/aeron-go/aeron/util/memmap"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/0x5487/aeron-go/aeron/util/memmap"
 )
 
 var logger = logging.MustGetLogger("logbuffers")

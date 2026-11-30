@@ -19,9 +19,9 @@ package logbuffer
 import (
 	"fmt"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/flyweight"
-	"github.com/lirm/aeron-go/aeron/util"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/flyweight"
+	"github.com/0x5487/aeron-go/aeron/util"
 )
 
 const (

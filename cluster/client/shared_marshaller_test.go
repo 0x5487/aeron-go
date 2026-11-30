@@ -7,7 +7,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/lirm/aeron-go/cluster/codecs"
+	"github.com/0x5487/aeron-go/cluster/codecs"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )

@@ -22,12 +22,12 @@ import (
 	"sync"
 	"time"
 
-	"github.com/lirm/aeron-go/aeron"
-	"github.com/lirm/aeron-go/aeron/atomic"
-	"github.com/lirm/aeron-go/aeron/logbuffer"
-	"github.com/lirm/aeron-go/aeron/logbuffer/term"
-	"github.com/lirm/aeron-go/aeron/logging"
-	"github.com/lirm/aeron-go/archive/codecs"
+	"github.com/0x5487/aeron-go/aeron"
+	"github.com/0x5487/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/logbuffer"
+	"github.com/0x5487/aeron-go/aeron/logbuffer/term"
+	"github.com/0x5487/aeron-go/aeron/logging"
+	"github.com/0x5487/aeron-go/archive/codecs"
 )
 
 // Archive is the primary interface to the media driver for managing archiving

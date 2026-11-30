@@ -19,7 +19,7 @@ package logbuffer
 import (
 	"unsafe"
 
-	"github.com/lirm/aeron-go/aeron/atomic"
+	"github.com/0x5487/aeron-go/aeron/atomic"
 )
 
 type Claim struct {
