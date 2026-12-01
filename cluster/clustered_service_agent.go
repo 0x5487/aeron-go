@@ -662,26 +662,53 @@ func (agent *ClusteredServiceAgent) takeSnapshot(logPos int64, leadershipTermId 
 		return NullValue, err
 	}
 	agent.checkForClockTick()
-	if _, err := arch.PollForErrorResponse(); err != nil {
+	checkArchiveErr := func() error {
+		_, err := arch.PollForErrorResponse()
+		return err
+	}
+	if err := checkArchiveErr(); err != nil {
 		return NullValue, err
 	}
-	agent.service.OnTakeSnapshot(pub)
-
-	if err := awaitRecordingComplete(
+	if err := completeServiceSnapshot(
+		agent.service,
+		pub,
 		agent.counters,
 		counterId,
 		recordingId,
-		pub.Position(),
 		agent,
-		func() error {
-			_, err := arch.PollForErrorResponse()
-			return err
-		},
+		checkArchiveErr,
 	); err != nil {
 		return NullValue, err
 	}
 
 	return recordingId, nil
+}
+
+// completeServiceSnapshot invokes the service snapshot callback, checks Archive for errors,
+// and waits until the Archive recording position catches up to pub.Position() after the callback returns.
+func completeServiceSnapshot(
+	service ClusteredService,
+	pub *aeron.Publication,
+	countersReader *counters.Reader,
+	counterId int32,
+	recordingId int64,
+	idleStrategy idlestrategy.Idler,
+	checkErrorResponse func() error,
+) error {
+	service.OnTakeSnapshot(pub)
+	if checkErrorResponse != nil {
+		if err := checkErrorResponse(); err != nil {
+			return err
+		}
+	}
+	return awaitRecordingComplete(
+		countersReader,
+		counterId,
+		recordingId,
+		pub.Position(),
+		idleStrategy,
+		checkErrorResponse,
+	)
 }
 
 func (agent *ClusteredServiceAgent) awaitRecordingId(sessionId int32) (int64, int32, error) {
