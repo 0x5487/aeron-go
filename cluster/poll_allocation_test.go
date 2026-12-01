@@ -33,7 +33,12 @@ type scriptedFragment struct {
 // It stands in for the transport, which is the only boundary the adapters are not built to see through.
 type scriptedImage struct {
 	aeron.Image
-	queue []scriptedFragment
+	queue  []scriptedFragment
+	closed bool
+}
+
+func (img *scriptedImage) IsClosed() bool {
+	return img.closed
 }
 
 func (img *scriptedImage) BoundedPoll(handler term.FragmentHandler, _ int64, limit int) int {

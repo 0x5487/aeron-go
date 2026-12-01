@@ -9,6 +9,12 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ### Fixed
 
+- **cluster: snapshot awaits Archive recording completion, acks failures with `NullValue`, and stops on truncated snapshot image** (cloud-perf 111).
+  - `ClusteredServiceAgent.takeSnapshot` now calls `awaitRecordingComplete` after `service.OnTakeSnapshot(pub)`, reusing the `counterId` returned by `awaitRecordingId` (`ClusteredServiceAgent.java:982, 997-1015`). It waits with no timeout until the recording position counter reaches `pub.Position()`, idling and polling `arch.PollForErrorResponse()`, and returns an error if the Archive reports an error or the recording counter is no longer active.
+  - When `takeSnapshot` fails, `onServiceAction` (`ackSnapshot`) still sends `serviceAckRequest` with `relevantId = NullValue` (instead of dropping the ack and stalling the consensus module), logs one Error line carrying `logPos`, `leadershipTermId`, and `error`, and increments the clustered service error counter (type id 215, keyed by `clusterId` and `serviceId`, allocated in `NewClusteredServiceAgent` and closed in `terminate`; `aeron/counters.AtomicCounter` gains `GetAndAdd` and `Increment`).
+  - Difference from Java: on Archive `STORAGE_SPACE`, Java throws `AgentTerminationException` (`ClusteredServiceAgent.java:988-991`); because the fork's Archive error responses do not expose structured error codes, all snapshot failures follow the `NullValue` ack + Error log + error counter path.
+  - `loadSnapshotImage` returns `"snapshot ended unexpectedly"` when a poll yields `0` fragments and `img.IsClosed()` (`ClusteredServiceAgent.java:941-948`), preventing an infinite loop on a truncated snapshot recording.
+
 - **cluster client: Challenge decode error log text; gofmt; archive marshaller comment** (trading-poc perp-dev 10-23).
   The Challenge branch of `AeronCluster.onFragment` logged "new leader event decode error"; it now logs "challenge decode
   error" (the NewLeaderEvent branch keeps its text). `gofmt -w` on the files `gofmt -l` listed (format only). The

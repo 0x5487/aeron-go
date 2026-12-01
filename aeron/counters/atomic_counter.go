@@ -41,3 +41,13 @@ func (ac *AtomicCounter) Set(value int64) {
 func (ac *AtomicCounter) SetWeak(value int64) {
 	ac.Reader.values.PutInt64(ac.valueOffset, value)
 }
+
+// GetAndAdd atomically adds delta to the counter and returns the previous value.
+func (ac *AtomicCounter) GetAndAdd(delta int64) int64 {
+	return ac.Reader.values.GetAndAddInt64(ac.valueOffset, delta)
+}
+
+// Increment atomically increments the counter by 1 and returns the previous value.
+func (ac *AtomicCounter) Increment() int64 {
+	return ac.GetAndAdd(1)
+}

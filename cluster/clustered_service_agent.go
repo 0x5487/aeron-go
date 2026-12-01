@@ -40,6 +40,7 @@ const (
 	recordingPosCounterTypeId  = 100
 	commitPosCounterTypeId     = 203
 	recoveryStateCounterTypeId = 204
+	serviceErrorCountTypeId    = 215
 )
 
 var logger = logging.MustGetLogger("cluster")
@@ -69,6 +70,8 @@ type ClusteredServiceAgent struct {
 	sessions                 map[int64]ClientSession
 	commitPosition           *counters.ReadableCounter
 	sessionMsgHdrBuffer      *atomic.Buffer
+	errorCounter             *counters.AtomicCounter
+	errorCounterHandle       *aeron.Counter
 }
 
 func NewClusteredServiceAgent(
@@ -117,6 +120,11 @@ func NewClusteredServiceAgent(
 		return nil, err
 	}
 
+	errorCounter, err := allocateServiceErrorCounter(aeronClient, options)
+	if err != nil {
+		return nil, err
+	}
+
 	agent := &ClusteredServiceAgent{
 		aeronClient:         aeronClient,
 		opts:                options,
@@ -132,6 +140,8 @@ func NewClusteredServiceAgent(
 		terminationPosition: NullPosition,
 		sessions:            map[int64]ClientSession{},
 		sessionMsgHdrBuffer: codecs.MakeClusterMessageBuffer(SessionMessageHeaderTemplateId, SessionMessageHdrBlockLength),
+		errorCounter:        errorCounter.Counter(),
+		errorCounterHandle:  errorCounter,
 	}
 	serviceAdapter.agent = agent
 	logAdapter.agent = agent
@@ -274,7 +284,14 @@ func (agent *ClusteredServiceAgent) loadSnapshot(recordingId int64) error {
 func (agent *ClusteredServiceAgent) loadSnapshotImage(img aeron.Image) error {
 	loader := newSnapshotLoader(agent, img)
 	for !loader.isDone {
-		agent.opts.IdleStrategy.Idle(loader.poll())
+		fragments := loader.poll()
+		if loader.isDone {
+			break
+		}
+		if fragments == 0 && img.IsClosed() {
+			return fmt.Errorf("snapshot ended unexpectedly")
+		}
+		agent.opts.IdleStrategy.Idle(fragments)
 	}
 	if loader.err != nil {
 		var entry *undecodableLogEntry
@@ -338,6 +355,11 @@ func (agent *ClusteredServiceAgent) terminate() {
 		agent.opts.ServiceId,
 	)
 	agent.terminationPosition = NullPosition
+	if agent.errorCounterHandle != nil {
+		if err := agent.errorCounterHandle.Close(); err != nil {
+			logger.Errorf("error closing service error counter: %v", err)
+		}
+	}
 }
 
 func (agent *ClusteredServiceAgent) DoWork() int {
@@ -563,12 +585,26 @@ func (agent *ClusteredServiceAgent) onServiceAction(
 	agent.clusterTime = timestamp
 	if action == codecs.ClusterAction.SNAPSHOT {
 		recordingId, err := agent.takeSnapshot(logPos, leadershipTermId)
-		if err != nil {
-			logger.Errorf("take snapshot failed: ", err)
-		} else {
-			agent.proxy.serviceAckRequest(logPos, timestamp, agent.getAndIncrementNextAckId(), recordingId, agent.opts.ServiceId)
-		}
+		agent.ackSnapshot(logPos, timestamp, leadershipTermId, recordingId, err)
 	}
+}
+
+func (agent *ClusteredServiceAgent) ackSnapshot(
+	logPos int64,
+	timestamp int64,
+	leadershipTermId int64,
+	recordingId int64,
+	err error,
+) {
+	if err != nil {
+		logger.Errorf("take snapshot failed: logPos=%d leadershipTermId=%d error=%v",
+			logPos, leadershipTermId, err)
+		if agent.errorCounter != nil {
+			agent.errorCounter.Increment()
+		}
+		recordingId = NullValue
+	}
+	agent.proxy.serviceAckRequest(logPos, timestamp, agent.getAndIncrementNextAckId(), recordingId, agent.opts.ServiceId)
 }
 
 func (agent *ClusteredServiceAgent) onTimerEvent(
@@ -607,31 +643,48 @@ func (agent *ClusteredServiceAgent) takeSnapshot(logPos int64, leadershipTermId 
 	}
 	defer closePublication(pub)
 
-	recordingId, err := agent.awaitRecordingId(pub.SessionID())
+	recordingId, counterId, err := agent.awaitRecordingId(pub.SessionID())
 	if err != nil {
-		return 0, err
+		return NullValue, err
 	}
 
 	logger.Debugf("takeSnapshot - got recordingId: %d", recordingId)
 	snapshotTaker := newSnapshotTaker(agent.opts, pub)
 	if err := snapshotTaker.markBegin(logPos, leadershipTermId, agent.timeUnit, agent.opts.AppVersion); err != nil {
-		return 0, err
+		return NullValue, err
 	}
 	for _, session := range agent.sessions {
 		if err := snapshotTaker.snapshotSession(session); err != nil {
-			return 0, err
+			return NullValue, err
 		}
 	}
 	if err := snapshotTaker.markEnd(logPos, leadershipTermId, agent.timeUnit, agent.opts.AppVersion); err != nil {
-		return 0, err
+		return NullValue, err
 	}
 	agent.checkForClockTick()
+	if _, err := arch.PollForErrorResponse(); err != nil {
+		return NullValue, err
+	}
 	agent.service.OnTakeSnapshot(pub)
+
+	if err := awaitRecordingComplete(
+		agent.counters,
+		counterId,
+		recordingId,
+		pub.Position(),
+		agent,
+		func() error {
+			_, err := arch.PollForErrorResponse()
+			return err
+		},
+	); err != nil {
+		return NullValue, err
+	}
 
 	return recordingId, nil
 }
 
-func (agent *ClusteredServiceAgent) awaitRecordingId(sessionId int32) (int64, error) {
+func (agent *ClusteredServiceAgent) awaitRecordingId(sessionId int32) (int64, int32, error) {
 	start := time.Now()
 	for time.Since(start) < agent.opts.Timeout {
 		recId := int64(NullValue)
@@ -642,12 +695,71 @@ func (agent *ClusteredServiceAgent) awaitRecordingId(sessionId int32) (int64, er
 			}
 			return false
 		})
-		if counterId != NullValue {
-			return recId, nil
+		if counterId != counters.NullCounterId {
+			return recId, counterId, nil
 		}
 		agent.Idle(0)
 	}
-	return NullValue, fmt.Errorf("timed out waiting for recordingId for sessionId=%d", sessionId)
+	return NullValue, counters.NullCounterId, fmt.Errorf("timed out waiting for recordingId for sessionId=%d", sessionId)
+}
+
+// awaitRecordingComplete waits until the Archive recording position counter catches up to position.
+// It has no timeout (matching Java ClusteredServiceAgent.awaitRecordingComplete) and exits only when
+// the counter reaches position, the Archive reports an error, or the recording counter is no longer active.
+func awaitRecordingComplete(
+	countersReader *counters.Reader,
+	counterId int32,
+	recordingId int64,
+	position int64,
+	idleStrategy idlestrategy.Idler,
+	checkErrorResponse func() error,
+) error {
+	for countersReader.GetCounterValue(counterId) < position {
+		idleStrategy.Idle(0)
+		if checkErrorResponse != nil {
+			if err := checkErrorResponse(); err != nil {
+				return err
+			}
+		}
+		if !isRecordingCounterActive(countersReader, counterId, recordingId) {
+			return fmt.Errorf("recording stopped unexpectedly: %d", recordingId)
+		}
+	}
+	return nil
+}
+
+func isRecordingCounterActive(countersReader *counters.Reader, counterId int32, recordingId int64) bool {
+	return archive.IsRecordingActive(countersReader, counterId, recordingId) &&
+		countersReader.GetCounterTypeId(counterId) == recordingPosCounterTypeId
+}
+
+func serviceErrorCounterMetadata(clusterId, serviceId int32) (*atomic.Buffer, *atomic.Buffer) {
+	keyBuf := atomic.MakeBuffer(make([]byte, 8))
+	keyBuf.PutInt32(0, clusterId)
+	keyBuf.PutInt32(4, serviceId)
+
+	label := fmt.Sprintf("Cluster Container Errors - clusterId=%d serviceId=%d", clusterId, serviceId)
+	labelBuf := atomic.MakeBuffer([]byte(label))
+	return keyBuf, labelBuf
+}
+
+func allocateServiceErrorCounter(aeronClient *aeron.Aeron, options *Options) (*aeron.Counter, error) {
+	keyBuf, labelBuf := serviceErrorCounterMetadata(options.ClusterId, options.ServiceId)
+	regID, err := aeronClient.AddCounter(
+		serviceErrorCountTypeId,
+		keyBuf, 0, keyBuf.Capacity(),
+		labelBuf, 0, labelBuf.Capacity(),
+	)
+	if err != nil {
+		return nil, err
+	}
+	for {
+		counter, err := aeronClient.FindCounter(regID)
+		if counter != nil || err != nil {
+			return counter, err
+		}
+		options.IdleStrategy.Idle(0)
+	}
 }
 
 func (agent *ClusteredServiceAgent) onServiceTerminationPosition(position int64) {
