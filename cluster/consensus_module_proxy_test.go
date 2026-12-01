@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/lirm/aeron-go/aeron"
+	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/lirm/aeron-go/aeron/logbuffer"
 	"github.com/lirm/aeron-go/cluster/codecs"
 	"github.com/stretchr/testify/assert"
@@ -134,6 +135,34 @@ func TestConsensusModuleProxyCancelTimer(t *testing.T) {
 			var got codecs.CancelTimer
 			decodeConsensusRequest(t, payload(), &got)
 			assert.Equal(t, tt.correlationID, got.CorrelationId, "CorrelationId")
+		})
+	}
+}
+
+// TestConsensusModuleProxyOffer2 covers the leader's session-message send path: both buffers contribute exactly the
+// bytes at their offsets and lengths, in order. All four int32 positions and lengths are distinct, so swapping any
+// pair changes the offered payload.
+func TestConsensusModuleProxyOffer2(t *testing.T) {
+	tests := []struct {
+		name      string
+		offsetOne int32
+		lengthOne int32
+		offsetTwo int32
+		lengthTwo int32
+		want      []byte
+	}{
+		{"distinct offsets and lengths", 2, 3, 5, 4, []byte{0x22, 0x33, 0x44, 0xf6, 0x07, 0x18, 0x29}},
+	}
+	first := []byte{0xa0, 0xb1, 0x22, 0x33, 0x44, 0xc5, 0xd6}
+	second := []byte{0xe1, 0xf2, 0x03, 0x14, 0xe5, 0xf6, 0x07, 0x18, 0x29}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			proxy, payload := newProxyForConsensusRequestTest(t)
+			one := atomic.MakeBuffer(first)
+			two := atomic.MakeBuffer(second)
+			result := proxy.Offer2(one, tt.offsetOne, tt.lengthOne, two, tt.offsetTwo, tt.lengthTwo)
+			assert.Greater(t, result, int64(0))
+			assert.Equal(t, tt.want, payload())
 		})
 	}
 }

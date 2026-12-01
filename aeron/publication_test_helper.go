@@ -22,7 +22,8 @@ func NewTestingPublication(lb *logbuffer.LogBuffers, mtu int32, limit int64) *Pu
 
 // ReadOfferedFrames returns the payload of every frame in the first term of lb, in offer order. It walks the term
 // using the frame length and alignment written by the term appender, so tests can inspect what a Publication
-// offered without a media driver. A zero frame length marks the end of the written frames.
+// offered without a media driver. A zero frame length marks the end of the written frames. It only reads partition 0
+// and returns a padding frame's bytes as payload (it does not check the frame type).
 func ReadOfferedFrames(lb *logbuffer.LogBuffers) ([][]byte, error) {
 	term := lb.Buffer(0)
 	capacity := term.Capacity()
