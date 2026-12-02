@@ -36,6 +36,7 @@ type fakeTime struct {
 	now    time.Time
 	sleeps []time.Duration
 	clocks int
+	ctxs   []context.Context // the context each sleep was given
 	onNth  map[int]func()
 }
 
@@ -61,6 +62,7 @@ func (f *fakeTime) nowMs() int64 { return f.now.UnixMilli() }
 // (the action of the call may be what cancels it).
 func (f *fakeTime) sleep(ctx context.Context, d time.Duration) error {
 	f.sleeps = append(f.sleeps, d)
+	f.ctxs = append(f.ctxs, ctx)
 	if len(f.sleeps) > maxFakeCalls {
 		panic("connect never gives up: slept too often")
 	}
@@ -482,6 +484,9 @@ func TestConnectToDriverStopsWhenTheContextIsDone(t *testing.T) {
 			assert.ErrorIs(t, err, context.Canceled)
 			assert.NotErrorIs(t, err, ErrDriverTimeout)
 			assert.Len(t, ft.sleeps, 2, "stops at the wait that saw the cancel, not at the deadline")
+			for _, got := range ft.ctxs {
+				assert.True(t, got == ctx, "every wait is given the caller's context")
+			}
 			assert.Zero(t, mappings(t, dir), "nothing stays mapped")
 		})
 	}
@@ -525,17 +530,46 @@ func TestConnectContextStopsAWaitForAMissingDriver(t *testing.T) {
 	}
 }
 
-func TestSleepContextReturnsAtOnceWhenCancelled(t *testing.T) {
+func TestConnectToDriverWithAnExpiredDeadlineReturnsDeadlineExceeded(t *testing.T) {
+	dir := t.TempDir()
+	ft := newFakeTime()
+	ctx, cancel := context.WithDeadline(context.Background(), time.Now().Add(-time.Second))
+	defer cancel()
+
+	_, _, err := connectToDriver(ctx, ft.context(dir))
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.NotErrorIs(t, err, context.Canceled)
+	assert.NotErrorIs(t, err, ErrDriverTimeout, "the caller's deadline is not the driver timeout")
+}
+
+// The default sleep, the one a Context from NewContext has, returns at once when the context is done (a wait of an hour
+// would otherwise run past the test's bound).
+func TestDefaultSleepReturnsAtOnceWhenCancelled(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	done := make(chan error, 1)
-	go func() { done <- sleepContext(ctx, time.Hour) }()
+	go func() { done <- NewContext().sleep(ctx, time.Hour) }()
 
 	select {
 	case err := <-done:
 		assert.ErrorIs(t, err, context.Canceled)
 	case <-time.After(10 * time.Second):
-		t.Fatal("sleepContext slept on after the context was done")
+		t.Fatal("the default sleep slept on after the context was done")
 	}
-	assert.NoError(t, sleepContext(context.Background(), time.Millisecond))
+	assert.NoError(t, NewContext().sleep(context.Background(), time.Millisecond))
+}
+
+func TestDefaultSleepReturnsDeadlineExceededAtTheDeadline(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() { done <- NewContext().sleep(ctx, time.Hour) }()
+
+	select {
+	case err := <-done:
+		assert.ErrorIs(t, err, context.DeadlineExceeded)
+	case <-time.After(10 * time.Second):
+		t.Fatal("the default sleep ignored the context's deadline")
+	}
 }

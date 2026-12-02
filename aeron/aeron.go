@@ -79,8 +79,9 @@ func Connect(ctx *Context) (*Aeron, error) {
 	return ConnectContext(context.Background(), ctx)
 }
 
-// ConnectContext is Connect that gives up as soon as ctx is done: the error then wraps ctx.Err() and nothing stays mapped.
-// ctx only bounds the wait for the driver; an Aeron that is returned does not depend on it.
+// ConnectContext is Connect that stops waiting for the driver when ctx is done: at each of its wait points (and before each
+// look at the cnc file) it returns an error wrapping ctx.Err(), with nothing mapped. A connect that has already found a live
+// driver returns success. ctx only bounds the wait; an Aeron that is returned does not depend on it.
 func ConnectContext(ctx context.Context, c *Context) (*Aeron, error) {
 	aeron := new(Aeron)
 	aeron.context = c
