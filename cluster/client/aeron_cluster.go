@@ -164,6 +164,7 @@ func NewAeronClusterContext(
 
 	egressSub, err := aeronClient.AddSubscription(options.EgressChannel, options.EgressStreamId)
 	if err != nil {
+		_ = aeronClient.Close()
 		return nil, err
 	}
 

@@ -573,3 +573,33 @@ func TestDefaultSleepReturnsDeadlineExceededAtTheDeadline(t *testing.T) {
 		t.Fatal("the default sleep ignored the context's deadline")
 	}
 }
+
+// doneAfterFirstLook is a context that is not done at the first look and done at every later one: the caller cancelled
+// while Connect was mapping and reading the file.
+type doneAfterFirstLook struct {
+	context.Context
+	looks int
+}
+
+func (c *doneAfterFirstLook) Err() error {
+	c.looks++
+	if c.looks == 1 {
+		return nil
+	}
+	return context.Canceled
+}
+
+// ConnectContext only stops the wait: a connect that has found a live driver returns it, even if the context is done by then.
+func TestConnectToDriverThatFoundALiveDriverIgnoresALaterCancel(t *testing.T) {
+	dir := t.TempDir()
+	ft := newFakeTime()
+	writeCnc(t, dir, fullCnc(ft.nowMs()))
+	ctx := &doneAfterFirstLook{Context: context.Background()}
+
+	meta, cnc, err := connectToDriver(ctx, ft.context(dir))
+
+	require.NoError(t, err)
+	require.NotNil(t, meta)
+	defer cnc.Close()
+	assert.Equal(t, 1, mappings(t, dir))
+}
