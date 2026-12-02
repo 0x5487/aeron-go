@@ -1,6 +1,7 @@
 package aeron
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"os"
@@ -35,33 +36,51 @@ func driverTimeoutError(format string, args ...any) error {
 // restarting driver deletes and recreates it. The file is opened and its size read through one handle (counters.MapFile),
 // so a driver deleting or truncating it between a separate size check and the open cannot make Connect fail. Everything
 // it gives up on is unmapped before it returns or retries.
-func connectToDriver(ctx *Context) (*counters.MetaDataFlyweight, *memmap.File, error) {
-	path := ctx.CncFileName()
-	deadline := ctx.clock().Add(ctx.mediaDriverTo)
-	driverTimeoutMs := ctx.mediaDriverTo.Milliseconds()
+func connectToDriver(ctx context.Context, c *Context) (*counters.MetaDataFlyweight, *memmap.File, error) {
+	path := c.CncFileName()
+	deadline := c.clock().Add(c.mediaDriverTo)
+	driverTimeoutMs := c.mediaDriverTo.Milliseconds()
+
+	// wait sleeps for d, or returns at once with the context's error when ctx is done (Java turns an interrupt of the
+	// connecting thread into an AeronException the same way, CommonContext.sleep).
+	wait := func(d time.Duration) error {
+		if err := c.sleep(ctx, d); err != nil {
+			return fmt.Errorf("aeron: connect to the media driver stopped: %w", err)
+		}
+		return nil
+	}
 
 	for {
+		if err := ctx.Err(); err != nil {
+			return nil, nil, fmt.Errorf("aeron: connect to the media driver stopped: %w", err)
+		}
 		meta, cnc, err := counters.MapFile(path)
 		switch {
 		case errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission):
 			// The driver has not created the file yet, or is deleting and recreating it (Java ignores
 			// NoSuchFileException and AccessDeniedException the same way).
-			if ctx.clock().After(deadline) {
+			if c.clock().After(deadline) {
 				return nil, nil, driverTimeoutError("cnc file not created: %s", path)
 			}
-			ctx.sleep(cncCreationPollInterval)
+			if err := wait(cncCreationPollInterval); err != nil {
+				return nil, nil, err
+			}
 			continue
 		case errors.Is(err, counters.ErrCncTooShort):
-			if ctx.clock().After(deadline) {
+			if c.clock().After(deadline) {
 				return nil, nil, driverTimeoutError("cnc file is created but not populated: %s", path)
 			}
-			ctx.sleep(cncCreationPollInterval)
+			if err := wait(cncCreationPollInterval); err != nil {
+				return nil, nil, err
+			}
 			continue
 		case errors.Is(err, counters.ErrCncNotInitialised):
-			if ctx.clock().After(deadline) {
+			if c.clock().After(deadline) {
 				return nil, nil, driverTimeoutError("cnc file is created but not initialised: %s", path)
 			}
-			ctx.sleep(cncAwaitingPollInterval)
+			if err := wait(cncAwaitingPollInterval); err != nil {
+				return nil, nil, err
+			}
 			continue
 		case err != nil:
 			return nil, nil, err
@@ -69,10 +88,12 @@ func connectToDriver(ctx *Context) (*counters.MetaDataFlyweight, *memmap.File, e
 
 		if !meta.FileLengthSufficient(cnc.GetMemorySize()) {
 			_ = cnc.Close()
-			if ctx.clock().After(deadline) {
+			if c.clock().After(deadline) {
 				return nil, nil, driverTimeoutError("cnc file not complete: %s", path)
 			}
-			ctx.sleep(cncAwaitingPollInterval)
+			if err := wait(cncAwaitingPollInterval); err != nil {
+				return nil, nil, err
+			}
 			continue
 		}
 
@@ -80,20 +101,25 @@ func connectToDriver(ctx *Context) (*counters.MetaDataFlyweight, *memmap.File, e
 		toDriver.Init(meta.ToDriverBuf.Get())
 
 		for toDriver.ConsumerHeartbeatTime() == 0 {
-			if ctx.clock().After(deadline) {
+			if c.clock().After(deadline) {
 				_ = cnc.Close()
 				return nil, nil, driverTimeoutError("no driver heartbeat detected: %s", path)
 			}
-			ctx.sleep(cncAwaitingPollInterval)
+			if err := wait(cncAwaitingPollInterval); err != nil {
+				_ = cnc.Close()
+				return nil, nil, err
+			}
 		}
 
-		now := ctx.clock()
+		now := c.clock()
 		if toDriver.ConsumerHeartbeatTime() < now.UnixMilli()-driverTimeoutMs {
 			_ = cnc.Close()
 			if now.After(deadline) {
 				return nil, nil, driverTimeoutError("no driver heartbeat detected: %s", path)
 			}
-			ctx.sleep(staleCncRetryInterval)
+			if err := wait(staleCncRetryInterval); err != nil {
+				return nil, nil, err
+			}
 			continue
 		}
 

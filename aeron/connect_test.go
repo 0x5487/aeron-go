@@ -1,6 +1,7 @@
 package aeron
 
 import (
+	"context"
 	"encoding/binary"
 	"os"
 	"path/filepath"
@@ -56,7 +57,9 @@ func newFakeTime() *fakeTime {
 
 func (f *fakeTime) nowMs() int64 { return f.now.UnixMilli() }
 
-func (f *fakeTime) sleep(d time.Duration) {
+// sleep records the wait and moves the clock. Like the real sleep it returns the context's error when the context is done
+// (the action of the call may be what cancels it).
+func (f *fakeTime) sleep(ctx context.Context, d time.Duration) error {
 	f.sleeps = append(f.sleeps, d)
 	if len(f.sleeps) > maxFakeCalls {
 		panic("connect never gives up: slept too often")
@@ -65,6 +68,7 @@ func (f *fakeTime) sleep(d time.Duration) {
 	if fn := f.onNth[len(f.sleeps)]; fn != nil {
 		fn()
 	}
+	return ctx.Err()
 }
 
 func (f *fakeTime) count(d time.Duration) int {
@@ -158,7 +162,7 @@ func TestConnectToDriverDriverAlreadyLive(t *testing.T) {
 	ft := newFakeTime()
 	writeCnc(t, dir, fullCnc(ft.nowMs()))
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -183,7 +187,7 @@ func TestConnectToDriverWaitsForCncFile(t *testing.T) {
 			tc.start(t, dir, ft)
 			ft.onNth[3] = func() { writeCnc(t, dir, fullCnc(ft.nowMs())) }
 
-			_, cnc, err := connectToDriver(ft.context(dir))
+			_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 			require.NoError(t, err)
 			defer cnc.Close()
 
@@ -204,7 +208,7 @@ func TestConnectToDriverWaitsForVersion(t *testing.T) {
 		setHeartbeat(t, dir, ft.nowMs())
 	}
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -219,7 +223,7 @@ func TestConnectToDriverVersionMismatch(t *testing.T) {
 	spec.version = counters.CurrentCncVersion + 1<<16 // another major version
 	writeCnc(t, dir, spec)
 
-	_, _, err := connectToDriver(ft.context(dir))
+	_, _, err := connectToDriver(context.Background(), ft.context(dir))
 
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrDriverTimeout, "a version the client does not understand is final, not a timeout")
@@ -234,7 +238,7 @@ func TestConnectToDriverWaitsForHeartbeat(t *testing.T) {
 	writeCnc(t, dir, fullCnc(0))
 	ft.onNth[5] = func() { setHeartbeat(t, dir, ft.nowMs()) }
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -249,7 +253,7 @@ func TestConnectToDriverRetriesOnStaleHeartbeat(t *testing.T) {
 	writeCnc(t, dir, fullCnc(ft.nowMs()-30_000)) // the previous driver's last heartbeat
 	ft.onNth[2] = func() { setHeartbeat(t, dir, ft.nowMs()) }
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -273,7 +277,7 @@ func TestConnectToDriverStaleHeartbeatBoundary(t *testing.T) {
 			writeCnc(t, dir, fullCnc(ft.nowMs()-tc.ageMs))
 			ft.onNth[1] = func() { setHeartbeat(t, dir, ft.nowMs()) }
 
-			_, cnc, err := connectToDriver(ft.context(dir))
+			_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 			require.NoError(t, err)
 			defer cnc.Close()
 
@@ -290,7 +294,7 @@ func TestConnectToDriverWaitsForFullLengthFile(t *testing.T) {
 	writeCnc(t, dir, spec)
 	ft.onNth[2] = func() { writeCnc(t, dir, fullCnc(ft.nowMs())) }
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -321,7 +325,7 @@ func TestConnectToDriverTimesOut(t *testing.T) {
 			tc.setup(t, dir, ft)
 			start := ft.now
 
-			_, _, err := connectToDriver(ft.context(dir))
+			_, _, err := connectToDriver(context.Background(), ft.context(dir))
 
 			require.Error(t, err)
 			assert.ErrorIs(t, err, ErrDriverTimeout)
@@ -364,7 +368,7 @@ func TestConnectToDriverWaitsForEmptyFile(t *testing.T) {
 	writeCnc(t, dir, cncSpec{size: 0}) // the driver truncated or just created it
 	ft.onNth[2] = func() { writeCnc(t, dir, fullCnc(ft.nowMs())) }
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -383,7 +387,7 @@ func TestConnectToDriverWaitsWhileCncFileIsNotAccessible(t *testing.T) {
 	require.NoError(t, os.Chmod(path, 0))
 	ft.onNth[2] = func() { require.NoError(t, os.Chmod(path, 0o644)) }
 
-	_, cnc, err := connectToDriver(ft.context(dir))
+	_, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -395,7 +399,7 @@ func TestConnectToDriverReturnsOtherFileErrors(t *testing.T) {
 	require.NoError(t, os.WriteFile(notADir, nil, 0o644))
 	ft := newFakeTime()
 
-	_, _, err := connectToDriver(ft.context(notADir)) // the cnc path is below a regular file: ENOTDIR
+	_, _, err := connectToDriver(context.Background(), ft.context(notADir)) // the cnc path is below a regular file: ENOTDIR
 
 	require.Error(t, err)
 	assert.NotErrorIs(t, err, ErrDriverTimeout, "an error that waiting cannot fix is returned as it is")
@@ -411,7 +415,7 @@ func TestConnectToDriverDoesNotAcceptVersionZeroWithAHeartbeat(t *testing.T) {
 	writeCnc(t, dir, spec)
 	ft.onNth[3] = func() { setVersion(t, dir, counters.CurrentCncVersion) }
 
-	meta, cnc, err := connectToDriver(ft.context(dir))
+	meta, cnc, err := connectToDriver(context.Background(), ft.context(dir))
 	require.NoError(t, err)
 	defer cnc.Close()
 
@@ -440,4 +444,98 @@ func TestConnectWithDefaultContextGivesUpAfterTheTimeout(t *testing.T) {
 	case <-time.After(10 * time.Second):
 		t.Fatal("Connect did not give up: the default clock does not reach the deadline")
 	}
+}
+
+func TestConnectToDriverStopsWhenTheContextIsDone(t *testing.T) {
+	short := fullCnc(0)
+	short.size = testFullCncLength - 1
+	tests := []struct {
+		name  string
+		setup func(t *testing.T, dir string, ft *fakeTime)
+	}{
+		{"waiting for the file", func(t *testing.T, dir string, ft *fakeTime) {}},
+		{"waiting for the file to be populated", func(t *testing.T, dir string, ft *fakeTime) {
+			writeCnc(t, dir, cncSpec{size: 64})
+		}},
+		{"waiting for the version", func(t *testing.T, dir string, ft *fakeTime) {
+			writeCnc(t, dir, cncSpec{size: testFullCncLength})
+		}},
+		{"waiting for the file to be complete", func(t *testing.T, dir string, ft *fakeTime) { writeCnc(t, dir, short) }},
+		{"waiting for the first heartbeat", func(t *testing.T, dir string, ft *fakeTime) { writeCnc(t, dir, fullCnc(0)) }},
+		{"waiting after a stale heartbeat", func(t *testing.T, dir string, ft *fakeTime) {
+			writeCnc(t, dir, fullCnc(ft.nowMs()-time.Minute.Milliseconds()))
+		}},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			ft := newFakeTime()
+			tc.setup(t, dir, ft)
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			ft.onNth[2] = cancel
+
+			_, cnc, err := connectToDriver(ctx, ft.context(dir))
+
+			require.Error(t, err)
+			assert.Nil(t, cnc)
+			assert.ErrorIs(t, err, context.Canceled)
+			assert.NotErrorIs(t, err, ErrDriverTimeout)
+			assert.Len(t, ft.sleeps, 2, "stops at the wait that saw the cancel, not at the deadline")
+			assert.Zero(t, mappings(t, dir), "nothing stays mapped")
+		})
+	}
+}
+
+func TestConnectToDriverWithADoneContextDoesNotLook(t *testing.T) {
+	dir := t.TempDir()
+	ft := newFakeTime()
+	writeCnc(t, dir, fullCnc(ft.nowMs()))
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	_, _, err := connectToDriver(ctx, ft.context(dir))
+
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Empty(t, ft.sleeps)
+	assert.Zero(t, mappings(t, dir))
+}
+
+func TestConnectContextStopsAWaitForAMissingDriver(t *testing.T) {
+	c := NewContext().AeronDir(t.TempDir()).MediaDriverTimeout(time.Hour) // real clock and sleep, no driver
+	ctx, cancel := context.WithCancel(context.Background())
+	type result struct {
+		a   *Aeron
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		a, err := ConnectContext(ctx, c)
+		done <- result{a, err}
+	}()
+
+	cancel()
+
+	select {
+	case r := <-done:
+		assert.Nil(t, r.a)
+		assert.ErrorIs(t, r.err, context.Canceled)
+	case <-time.After(10 * time.Second):
+		t.Fatal("ConnectContext did not return after the cancel: the sleep does not watch the context")
+	}
+}
+
+func TestSleepContextReturnsAtOnceWhenCancelled(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	done := make(chan error, 1)
+	go func() { done <- sleepContext(ctx, time.Hour) }()
+
+	select {
+	case err := <-done:
+		assert.ErrorIs(t, err, context.Canceled)
+	case <-time.After(10 * time.Second):
+		t.Fatal("sleepContext slept on after the context was done")
+	}
+	assert.NoError(t, sleepContext(context.Background(), time.Millisecond))
 }

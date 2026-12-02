@@ -16,6 +16,7 @@
 package aeron
 
 import (
+	"context"
 	"github.com/lirm/aeron-go/aeron/atomic"
 	"time"
 
@@ -72,13 +73,20 @@ type Aeron struct {
 
 var logger = logging.MustGetLogger("aeron")
 
-// Connect is the factory method used to create a new instance of Aeron based on Context settings
+// Connect is the factory method used to create a new instance of Aeron based on Context settings. It waits for a live media
+// driver for up to MediaDriverTimeout; see ConnectContext to stop the wait.
 func Connect(ctx *Context) (*Aeron, error) {
-	aeron := new(Aeron)
-	aeron.context = ctx
-	logger.Debugf("Connecting with context: %v", ctx)
+	return ConnectContext(context.Background(), ctx)
+}
 
-	ctr, cnc, err := connectToDriver(ctx)
+// ConnectContext is Connect that gives up as soon as ctx is done: the error then wraps ctx.Err() and nothing stays mapped.
+// ctx only bounds the wait for the driver; an Aeron that is returned does not depend on it.
+func ConnectContext(ctx context.Context, c *Context) (*Aeron, error) {
+	aeron := new(Aeron)
+	aeron.context = c
+	logger.Debugf("Connecting with context: %v", c)
+
+	ctr, cnc, err := connectToDriver(ctx, c)
 	if err != nil {
 		return nil, err
 	}
@@ -99,24 +107,24 @@ func Connect(ctx *Context) (*Aeron, error) {
 
 	clientLivenessTo := time.Duration(aeron.counters.ClientLivenessTo.Get())
 
-	aeron.conductor.Init(&aeron.driverProxy, aeron.toClientsCopyReceiver, ctx.interServiceTimeout(clientLivenessTo), ctx.mediaDriverTo,
-		ctx.publicationConnectionTo, ctx.resourceLingerTo, aeron.counters)
+	aeron.conductor.Init(&aeron.driverProxy, aeron.toClientsCopyReceiver, c.interServiceTimeout(clientLivenessTo), c.mediaDriverTo,
+		c.publicationConnectionTo, c.resourceLingerTo, aeron.counters)
 
-	aeron.conductor.onAvailableImageHandler = ctx.availableImageHandler
-	aeron.conductor.onUnavailableImageHandler = ctx.unavailableImageHandler
-	aeron.conductor.onNewPublicationHandler = ctx.newPublicationHandler
-	aeron.conductor.onNewSubscriptionHandler = ctx.newSubscriptionHandler
+	aeron.conductor.onAvailableImageHandler = c.availableImageHandler
+	aeron.conductor.onUnavailableImageHandler = c.unavailableImageHandler
+	aeron.conductor.onNewPublicationHandler = c.newPublicationHandler
+	aeron.conductor.onNewSubscriptionHandler = c.newSubscriptionHandler
 
-	if ctx.availableCounterHandler != nil {
-		aeron.conductor.AddAvailableCounterHandler(ctx.availableCounterHandler)
+	if c.availableCounterHandler != nil {
+		aeron.conductor.AddAvailableCounterHandler(c.availableCounterHandler)
 	}
-	if ctx.unavailableCounterHandler != nil {
-		aeron.conductor.AddUnavailableCounterHandler(ctx.unavailableCounterHandler)
+	if c.unavailableCounterHandler != nil {
+		aeron.conductor.AddUnavailableCounterHandler(c.unavailableCounterHandler)
 	}
 
-	aeron.conductor.errorHandler = ctx.errorHandler
+	aeron.conductor.errorHandler = c.errorHandler
 
-	aeron.conductor.Start(ctx.idleStrategy)
+	aeron.conductor.Start(c.idleStrategy)
 
 	return aeron, nil
 }

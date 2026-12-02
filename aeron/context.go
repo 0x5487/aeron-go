@@ -18,6 +18,7 @@ limitations under the License.
 package aeron
 
 import (
+	"context"
 	"time"
 
 	"github.com/lirm/aeron-go/aeron/counters"
@@ -47,7 +48,7 @@ type Context struct {
 
 	// clock and sleep are the time source of Connect while it waits for the driver; tests replace them.
 	clock func() time.Time
-	sleep func(time.Duration)
+	sleep func(context.Context, time.Duration) error
 }
 
 // NewContext creates and initializes new Context for Aeron
@@ -71,7 +72,7 @@ func NewContext() *Context {
 	ctx.idleStrategy = idlestrategy.Sleeping{SleepFor: time.Millisecond * 4}
 
 	ctx.clock = time.Now
-	ctx.sleep = time.Sleep
+	ctx.sleep = sleepContext
 
 	return ctx
 }
@@ -176,4 +177,16 @@ func (ctx *Context) UnavailableCounterHandler(handler UnavailableCounterHandler)
 
 func (ctx *Context) GetUnavailableCounterHandler() UnavailableCounterHandler {
 	return ctx.unavailableCounterHandler
+}
+
+// sleepContext waits for d, or returns the context's error as soon as ctx is done.
+func sleepContext(ctx context.Context, d time.Duration) error {
+	t := time.NewTimer(d)
+	defer t.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-t.C:
+		return nil
+	}
 }

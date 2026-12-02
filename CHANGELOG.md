@@ -9,6 +9,11 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ### Added
 
+- **client: `ConnectContext(ctx, c)` stops the wait for a media driver when `ctx` is done** (trading-poc cloud-dev 08).
+  - Why: `Connect` now waits up to `MediaDriverTimeout` for a live driver, and it could not be stopped: a trading-poc process told to stop while its driver was missing kept waiting (30 s) before it could exit, which failed the riskwatch shutdown test (`rw-N.log did not exit`) and slows every restart that happens while a driver is down.
+  - `ConnectContext` returns an error wrapping `ctx.Err()` (`errors.Is(err, context.Canceled)`) as soon as `ctx` is done, also while it sleeps between looks at the cnc file (the sleep selects on `ctx.Done()`), and nothing stays mapped. `Connect(c)` is `ConnectContext(context.Background(), c)`. `ctx` only bounds the wait; an `Aeron` that is returned does not depend on it.
+  - Java correspondence: Java's `CommonContext.sleep` (`CommonContext.java:1393-1404`) turns an interrupt of the connecting thread into `AeronException("unexpected interrupt")`, so a Java connect is stopped by interrupting its thread; the Go form of that is a context. Difference: Java's exception is not the `DriverTimeoutException`, here the error wraps the context's error and never `ErrDriverTimeout`.
+
 - **cluster: `ClusteredServiceAgent.RequestSnapshot()` and `SnapshotCount()`; `counters.AtomicCounter.CompareAndSet`** (trading-poc cloud-perf 110/156).
   - Why: trading-poc takes periodic snapshots so a restart replays a short log. Open-source Aeron has no snapshot interval; a member has to trigger the snapshot itself and know that it completed. Found with `ClusterTool snapshot` on the DEV cluster (`docs/labs/snapshot-retention/01`).
   - `RequestSnapshot()` compare-and-sets the consensus module's control toggle counter (type 202, key begins with the member's cluster id) from NEUTRAL (1) to SNAPSHOT (4) and returns `ToggleResultToggled`, `ToggleResultBusy` (toggle not NEUTRAL, value unchanged) or `ToggleResultUnknown` (counter not found). `SnapshotCount()` returns the value of the snapshot counter (type 205), which the consensus module raises only after the snapshot entry is in the recording log and forced; `false` when the counter is not found. `ToggleResult.String()` gives `toggled`/`busy`/`unknown`.
