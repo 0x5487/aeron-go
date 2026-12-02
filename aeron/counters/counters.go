@@ -39,6 +39,10 @@ const (
 	MetaDataLength = 128 // 2 * util.CacheLineLength
 )
 
+// ErrCncTooShort is returned by MapFile for a cnc file that is empty or shorter than MetaDataLength: the driver is still
+// creating it.
+var ErrCncTooShort = errors.New("aeron cnc file too short")
+
 // ErrCncNotInitialised is returned by MapFile when the driver has created the cnc file but not yet written its version.
 var ErrCncNotInitialised = errors.New("aeron cnc file not initialised: version=0")
 
@@ -145,19 +149,24 @@ func (m *MetaDataFlyweight) FileLengthSufficient(fileLen int) bool {
 	return int64(fileLen) >= required
 }
 
-// MapFile maps an existing cnc file. The caller owns the returned mapping; on error nothing stays mapped. The file must
-// be at least MetaDataLength bytes long.
+// MapFile maps an existing cnc file. The caller owns the returned mapping; on error nothing stays mapped. It returns
+// ErrCncTooShort for a file shorter than MetaDataLength and ErrCncNotInitialised for version 0; errors from opening the
+// file (such as os.ErrNotExist) are returned as they are.
 func MapFile(filename string) (*MetaDataFlyweight, *memmap.File, error) {
 
 	logger.Debugf("Trying to map file: %s", filename)
 	cncMap, err := memmap.MapExisting(filename, 0, 0)
+	if errors.Is(err, memmap.ErrEmptyFile) {
+		return nil, nil, fmt.Errorf("%w: size=0", ErrCncTooShort)
+	}
 	if err != nil {
 		return nil, nil, err
 	}
 
 	if cncMap.GetMemorySize() < MetaDataLength {
+		size := cncMap.GetMemorySize()
 		_ = cncMap.Close()
-		return nil, nil, fmt.Errorf("aeron cnc file too short: size=%d", cncMap.GetMemorySize())
+		return nil, nil, fmt.Errorf("%w: size=%d", ErrCncTooShort, size)
 	}
 
 	cncBuffer := atomic.MakeBuffer(cncMap.GetMemoryPtr(), cncMap.GetMemorySize())

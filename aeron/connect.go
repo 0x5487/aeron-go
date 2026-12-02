@@ -16,7 +16,8 @@ import (
 var ErrDriverTimeout = errors.New("aeron: media driver timeout")
 
 const (
-	// cncPollInterval is how long Connect waits between looks at a cnc file the driver is still writing (Java
+	// cncCreationPollInterval is how long Connect waits between looks at a cnc file the driver has not created or
+	// populated yet; cncAwaitingPollInterval is the wait while the driver is initialising a file it has created (Java
 	// Configuration.IDLE_SLEEP_DEFAULT_MS and AWAITING_IDLE_SLEEP_MS).
 	cncCreationPollInterval = 16 * time.Millisecond
 	cncAwaitingPollInterval = time.Millisecond
@@ -31,26 +32,38 @@ func driverTimeoutError(format string, args ...any) error {
 
 // connectToDriver waits until the cnc file holds the heartbeat of a live driver and returns it mapped. It follows Java
 // Aeron.Context.connectToDriver: a cnc file left by a previous driver is released and looked at again, because a
-// restarting driver deletes and recreates it. Everything it gives up on is unmapped before it returns or retries.
+// restarting driver deletes and recreates it. The file is opened and its size read through one handle (counters.MapFile),
+// so a driver deleting or truncating it between a separate size check and the open cannot make Connect fail. Everything
+// it gives up on is unmapped before it returns or retries.
 func connectToDriver(ctx *Context) (*counters.MetaDataFlyweight, *memmap.File, error) {
 	path := ctx.CncFileName()
 	deadline := ctx.clock().Add(ctx.mediaDriverTo)
 	driverTimeoutMs := ctx.mediaDriverTo.Milliseconds()
 
 	for {
-		if err := awaitCncFile(ctx, path, deadline); err != nil {
-			return nil, nil, err
-		}
-
 		meta, cnc, err := counters.MapFile(path)
-		if errors.Is(err, counters.ErrCncNotInitialised) {
+		switch {
+		case errors.Is(err, os.ErrNotExist) || errors.Is(err, os.ErrPermission):
+			// The driver has not created the file yet, or is deleting and recreating it (Java ignores
+			// NoSuchFileException and AccessDeniedException the same way).
+			if ctx.clock().After(deadline) {
+				return nil, nil, driverTimeoutError("cnc file not created: %s", path)
+			}
+			ctx.sleep(cncCreationPollInterval)
+			continue
+		case errors.Is(err, counters.ErrCncTooShort):
+			if ctx.clock().After(deadline) {
+				return nil, nil, driverTimeoutError("cnc file is created but not populated: %s", path)
+			}
+			ctx.sleep(cncCreationPollInterval)
+			continue
+		case errors.Is(err, counters.ErrCncNotInitialised):
 			if ctx.clock().After(deadline) {
 				return nil, nil, driverTimeoutError("cnc file is created but not initialised: %s", path)
 			}
 			ctx.sleep(cncAwaitingPollInterval)
 			continue
-		}
-		if err != nil {
+		case err != nil:
 			return nil, nil, err
 		}
 
@@ -85,22 +98,5 @@ func connectToDriver(ctx *Context) (*counters.MetaDataFlyweight, *memmap.File, e
 		}
 
 		return meta, cnc, nil
-	}
-}
-
-// awaitCncFile waits until the cnc file exists and is long enough to hold its meta data.
-func awaitCncFile(ctx *Context, path string, deadline time.Time) error {
-	for {
-		fi, err := os.Stat(path)
-		if err == nil && fi.Size() >= int64(counters.MetaDataLength) {
-			return nil
-		}
-		if err != nil && !errors.Is(err, os.ErrNotExist) {
-			return err
-		}
-		if ctx.clock().After(deadline) {
-			return driverTimeoutError("cnc file not created: %s", path)
-		}
-		ctx.sleep(cncCreationPollInterval)
 	}
 }

@@ -33,6 +33,9 @@ type File struct {
 	size int
 }
 
+// ErrEmptyFile is returned by MapExisting for a file of size zero.
+var ErrEmptyFile = errors.New("zero size for existing file")
+
 var logger = logging.MustGetLogger("memmap")
 
 // We keep this map so that we can get back the original handle from the memory address.
@@ -68,7 +71,7 @@ func MapExisting(filename string, offset int64, length int) (*File, error) {
 
 	size := fi.Size()
 	if size == 0 {
-		return nil, errors.New("zero size for existing file")
+		return nil, ErrEmptyFile
 	}
 	if size < 0 {
 		return nil, fmt.Errorf("mmap: stat %q returned %d", filename, size)
@@ -135,7 +138,10 @@ func (mmap *File) GetMemorySize() int {
 
 // Close attempts to unmap the mapped memory region
 func (mmap *File) Close() (err error) {
-	mm, _ := memories.Load(mmap.mmap)
+	mm, ok := memories.LoadAndDelete(mmap.mmap)
+	if !ok {
+		return errors.New("memmap: close of a mapping that is not mapped")
+	}
 	tomap := mm.(mapper.MMap)
 	return tomap.Unmap()
 }

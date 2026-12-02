@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 
@@ -33,7 +34,20 @@ const (
 type fakeTime struct {
 	now    time.Time
 	sleeps []time.Duration
+	clocks int
 	onNth  map[int]func()
+}
+
+// maxFakeCalls bounds both clock reads and sleeps: a Connect that loops without ever reaching the deadline fails the test
+// at once instead of running until the test binary's timeout.
+const maxFakeCalls = 100000
+
+func (f *fakeTime) clock() time.Time {
+	f.clocks++
+	if f.clocks > maxFakeCalls {
+		panic("connect never gives up: clock read too often")
+	}
+	return f.now
 }
 
 func newFakeTime() *fakeTime {
@@ -44,8 +58,8 @@ func (f *fakeTime) nowMs() int64 { return f.now.UnixMilli() }
 
 func (f *fakeTime) sleep(d time.Duration) {
 	f.sleeps = append(f.sleeps, d)
-	if len(f.sleeps) > 100000 {
-		panic("connect never gives up")
+	if len(f.sleeps) > maxFakeCalls {
+		panic("connect never gives up: slept too often")
 	}
 	f.now = f.now.Add(d)
 	if fn := f.onNth[len(f.sleeps)]; fn != nil {
@@ -65,7 +79,7 @@ func (f *fakeTime) count(d time.Duration) int {
 
 func (f *fakeTime) context(dir string) *Context {
 	ctx := NewContext().AeronDir(dir).MediaDriverTimeout(testDriverTimeout)
-	ctx.clock = func() time.Time { return f.now }
+	ctx.clock = f.clock
 	ctx.sleep = f.sleep
 	return ctx
 }
@@ -120,7 +134,9 @@ func setVersion(t *testing.T, dir string, v int32) {
 	patchCnc(t, dir, 0, b[:])
 }
 
-// mappings counts the memory mappings of the cnc file in this process.
+// mappings counts the memory mappings of this test's own cnc file (its path is unique to the test's temp directory, so
+// mappings of other tests in the process are not counted). It reads /proc/self/maps, so on a system without it (not
+// Linux) the test is skipped; the project's CI runs on Linux.
 func mappings(t *testing.T, dir string) int {
 	t.Helper()
 	if runtime.GOOS != "linux" {
@@ -340,4 +356,88 @@ func TestConnectReleasesMappingWhenToClientsBufferIsInvalid(t *testing.T) {
 	require.Error(t, err)
 	assert.Nil(t, a)
 	assert.Zero(t, mappings(t, dir))
+}
+
+func TestConnectToDriverWaitsForEmptyFile(t *testing.T) {
+	dir := t.TempDir()
+	ft := newFakeTime()
+	writeCnc(t, dir, cncSpec{size: 0}) // the driver truncated or just created it
+	ft.onNth[2] = func() { writeCnc(t, dir, fullCnc(ft.nowMs())) }
+
+	_, cnc, err := connectToDriver(ft.context(dir))
+	require.NoError(t, err)
+	defer cnc.Close()
+
+	assert.Len(t, ft.sleeps, 2)
+	assert.Equal(t, 1, mappings(t, dir))
+}
+
+func TestConnectToDriverWaitsWhileCncFileIsNotAccessible(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root can open any file")
+	}
+	dir := t.TempDir()
+	ft := newFakeTime()
+	writeCnc(t, dir, fullCnc(ft.nowMs()))
+	path := filepath.Join(dir, counters.CncFile)
+	require.NoError(t, os.Chmod(path, 0))
+	ft.onNth[2] = func() { require.NoError(t, os.Chmod(path, 0o644)) }
+
+	_, cnc, err := connectToDriver(ft.context(dir))
+	require.NoError(t, err)
+	defer cnc.Close()
+
+	assert.Len(t, ft.sleeps, 2, "Java ignores AccessDeniedException and waits")
+}
+
+func TestConnectToDriverReturnsOtherFileErrors(t *testing.T) {
+	notADir := filepath.Join(t.TempDir(), "file")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o644))
+	ft := newFakeTime()
+
+	_, _, err := connectToDriver(ft.context(notADir)) // the cnc path is below a regular file: ENOTDIR
+
+	require.Error(t, err)
+	assert.NotErrorIs(t, err, ErrDriverTimeout, "an error that waiting cannot fix is returned as it is")
+	assert.ErrorIs(t, err, syscall.ENOTDIR)
+	assert.Empty(t, ft.sleeps)
+}
+
+func TestConnectToDriverDoesNotAcceptVersionZeroWithAHeartbeat(t *testing.T) {
+	dir := t.TempDir()
+	ft := newFakeTime()
+	spec := fullCnc(ft.nowMs()) // a fresh heartbeat but the version is not written yet
+	spec.version = 0
+	writeCnc(t, dir, spec)
+	ft.onNth[3] = func() { setVersion(t, dir, counters.CurrentCncVersion) }
+
+	meta, cnc, err := connectToDriver(ft.context(dir))
+	require.NoError(t, err)
+	defer cnc.Close()
+
+	assert.Len(t, ft.sleeps, 3)
+	assert.Equal(t, counters.CurrentCncVersion, meta.CncVersion.Get())
+}
+
+func TestConnectWithDefaultContextGivesUpAfterTheTimeout(t *testing.T) {
+	ctx := NewContext().AeronDir(t.TempDir()).MediaDriverTimeout(50 * time.Millisecond) // real clock and sleep, no driver
+	start := time.Now()
+	type result struct {
+		a   *Aeron
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		a, err := Connect(ctx)
+		done <- result{a, err}
+	}()
+
+	select {
+	case r := <-done:
+		assert.Nil(t, r.a)
+		assert.ErrorIs(t, r.err, ErrDriverTimeout)
+		assert.GreaterOrEqual(t, time.Since(start), 50*time.Millisecond)
+	case <-time.After(10 * time.Second):
+		t.Fatal("Connect did not give up: the default clock does not reach the deadline")
+	}
 }

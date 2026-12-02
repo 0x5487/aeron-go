@@ -50,3 +50,23 @@ func TestMmapBasics(t *testing.T) {
 		t.Fail()
 	}
 }
+
+func TestCloseForgetsTheMapping(t *testing.T) {
+	path := t.TempDir() + "/file.bin"
+	mmap, err := NewFile(path, 0, 4096)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ptr := mmap.GetMemoryPtr()
+	if _, ok := memories.Load(ptr); !ok {
+		t.Fatal("a mapped file must be registered")
+	}
+
+	if err := mmap.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, ok := memories.Load(ptr); ok {
+		t.Fatal("a closed mapping is still registered: every map and unmap cycle would leave an entry behind")
+	}
+}
