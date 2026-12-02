@@ -16,6 +16,7 @@ package client
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"strconv"
@@ -126,7 +127,21 @@ const (
 var protocolSemanticVersion = util.SemanticVersionCompose(
 	protocolMajorVersion, protocolMinorVersion, protocolPatchVersion)
 
+// NewAeronCluster is NewAeronClusterContext with a context that is never done.
 func NewAeronCluster(
+	aeronCtx *aeron.Context,
+	options *Options,
+	egressListener EgressListener,
+) (*AeronCluster, error) {
+	return NewAeronClusterContext(context.Background(), aeronCtx, options, egressListener)
+}
+
+// NewAeronClusterContext creates the client. It connects to the media driver with aeron.ConnectContext: while it waits for
+// the driver (up to the aeron context's MediaDriverTimeout) it returns an error wrapping ctx.Err() as soon as ctx is done,
+// with nothing left mapped. ctx only bounds that wait; the returned client does not depend on it. Java's AeronCluster
+// connect builds on Aeron.connect, which a thread interrupt stops the same way.
+func NewAeronClusterContext(
+	ctx context.Context,
 	aeronCtx *aeron.Context,
 	options *Options,
 	egressListener EgressListener,
@@ -142,7 +157,7 @@ func NewAeronCluster(
 		return nil, fmt.Errorf("IngressEndpoints must be empty when using IPC ingress")
 	}
 
-	aeronClient, err := aeron.Connect(aeronCtx)
+	aeronClient, err := aeron.ConnectContext(ctx, aeronCtx)
 	if err != nil {
 		return nil, err
 	}
