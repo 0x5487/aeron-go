@@ -7,7 +7,6 @@ import (
 	"regexp"
 	"runtime"
 	"strconv"
-	"syscall"
 	"testing"
 	"time"
 
@@ -188,7 +187,8 @@ func TestOnServiceAction_SnapshotFailureSendsNullAckAndContinuesProcessing(t *te
 	opts.ClusterId = 7
 	opts.ServiceId = 3
 	svc := &timerRecorder{}
-	aeronCtx := aeron.NewContext().AeronDir(t.TempDir())
+	// No driver ever runs here: Connect gives up after the (short) MediaDriverTimeout.
+	aeronCtx := aeron.NewContext().AeronDir(t.TempDir()).MediaDriverTimeout(10 * time.Millisecond)
 	agent := &ClusteredServiceAgent{
 		aeronCtx:     aeronCtx,
 		opts:         opts,
@@ -240,7 +240,7 @@ func TestOnServiceAction_SnapshotFailureSendsNullAckAndContinuesProcessing(t *te
 	assert.EqualValues(t, 2048, fields.logPos)
 	assert.EqualValues(t, 5, fields.leadershipTermId)
 	assert.Contains(t, fields.cause, aeronCtx.CncFileName())
-	assert.Contains(t, fields.cause, syscall.ENOENT.Error())
+	assert.Contains(t, fields.cause, aeron.ErrDriverTimeout.Error())
 	assert.EqualValues(t, 1, errReader.GetCounterValue(0), "service error counter must increment by 1")
 }
 

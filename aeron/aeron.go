@@ -78,7 +78,7 @@ func Connect(ctx *Context) (*Aeron, error) {
 	aeron.context = ctx
 	logger.Debugf("Connecting with context: %v", ctx)
 
-	ctr, cnc, err := counters.MapFile(ctx.CncFileName())
+	ctr, cnc, err := connectToDriver(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -91,6 +91,7 @@ func Connect(ctx *Context) (*Aeron, error) {
 
 	aeron.toClientsBroadcastReceiver, err = broadcast.NewReceiver(aeron.counters.ToClientsBuf.Get())
 	if err != nil {
+		_ = cnc.Close()
 		return nil, err
 	}
 

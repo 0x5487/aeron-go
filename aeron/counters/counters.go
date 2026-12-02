@@ -33,7 +33,14 @@ var logger = logging.MustGetLogger("counters")
 const (
 	CncFile                 = "cnc.dat"
 	CurrentCncVersion int32 = 512 // util.SemanticVersionCompose(0, 2, 0)
+
+	// MetaDataLength is the length of the cnc meta data section (two cache lines); a cnc file shorter than this has not
+	// been populated by the driver yet.
+	MetaDataLength = 128 // 2 * util.CacheLineLength
 )
+
+// ErrCncNotInitialised is returned by MapFile when the driver has created the cnc file but not yet written its version.
+var ErrCncNotInitialised = errors.New("aeron cnc file not initialised: version=0")
 
 /**
  * Description of the command and control file used between driver and clients.
@@ -130,12 +137,27 @@ func (m *MetaDataFlyweight) Wrap(buf *atomic.Buffer, offset int) flyweight.Flywe
 	return m
 }
 
+// FileLengthSufficient reports whether a cnc file of fileLen bytes holds the meta data and every buffer the meta data
+// declares (Java CncFileDescriptor.isCncFileLengthSufficient).
+func (m *MetaDataFlyweight) FileLengthSufficient(fileLen int) bool {
+	required := int64(MetaDataLength) + int64(m.toDriverBufLen.Get()) + int64(m.toClientBufLen.Get()) +
+		int64(m.metadataBufLen.Get()) + int64(m.valuesBufLen.Get()) + int64(m.errorLogLen.Get())
+	return int64(fileLen) >= required
+}
+
+// MapFile maps an existing cnc file. The caller owns the returned mapping; on error nothing stays mapped. The file must
+// be at least MetaDataLength bytes long.
 func MapFile(filename string) (*MetaDataFlyweight, *memmap.File, error) {
 
 	logger.Debugf("Trying to map file: %s", filename)
 	cncMap, err := memmap.MapExisting(filename, 0, 0)
 	if err != nil {
 		return nil, nil, err
+	}
+
+	if cncMap.GetMemorySize() < MetaDataLength {
+		_ = cncMap.Close()
+		return nil, nil, fmt.Errorf("aeron cnc file too short: size=%d", cncMap.GetMemorySize())
 	}
 
 	cncBuffer := atomic.MakeBuffer(cncMap.GetMemoryPtr(), cncMap.GetMemorySize())
@@ -145,8 +167,13 @@ func MapFile(filename string) (*MetaDataFlyweight, *memmap.File, error) {
 	cncVer := meta.CncVersion.Get()
 	logger.Debugf("Mapped %s for ver %d", filename, cncVer)
 
+	if cncVer == 0 {
+		_ = cncMap.Close()
+		return nil, nil, ErrCncNotInitialised
+	}
 	if CurrentCncVersion != cncVer {
-		return nil, nil, errors.New(fmt.Sprintf("aeron cnc file version not understood: version=%d", cncVer))
+		_ = cncMap.Close()
+		return nil, nil, fmt.Errorf("aeron cnc file version not understood: version=%d", cncVer)
 	}
 
 	return &meta, cncMap, nil

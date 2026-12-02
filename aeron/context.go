@@ -44,6 +44,10 @@ type Context struct {
 	interServiceSet         bool
 
 	idleStrategy idlestrategy.Idler
+
+	// clock and sleep are the time source of Connect while it waits for the driver; tests replace them.
+	clock func() time.Time
+	sleep func(time.Duration)
 }
 
 // NewContext creates and initializes new Context for Aeron
@@ -65,6 +69,9 @@ func NewContext() *Context {
 	ctx.interServiceTo = time.Second * 10
 
 	ctx.idleStrategy = idlestrategy.Sleeping{SleepFor: time.Millisecond * 4}
+
+	ctx.clock = time.Now
+	ctx.sleep = time.Sleep
 
 	return ctx
 }
