@@ -262,6 +262,16 @@ func (reader *Reader) GetCounterValue(counterId int32) int64 {
 	return reader.values.GetInt64Volatile(counterOffset(counterId))
 }
 
+// CompareAndSetCounterValue atomically sets the value of the given counter id to update when it is expected, and
+// reports whether it did. An id outside the counters buffer is never written (false). It is AtomicCounter.compareAndSet
+// of Aeron's Java client, on the counter's record without an AtomicCounter value.
+func (reader *Reader) CompareAndSetCounterValue(counterId int32, expected, update int64) bool {
+	if counterId < 0 || counterId >= int32(reader.maxCounterID) {
+		return false
+	}
+	return reader.values.CompareAndSetInt64(counterOffset(counterId), expected, update)
+}
+
 func (reader *Reader) GetCounterRegistrationId(counterId int32) int64 {
 	if counterId < 0 || counterId >= int32(reader.maxCounterID) {
 		return 0

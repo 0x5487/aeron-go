@@ -51,7 +51,9 @@ type ClusteredServiceAgent struct {
 	opts                     *Options
 	proxy                    *consensusModuleProxy
 	counters                 *counters.Reader
-	electionCounter          goatomic.Pointer[electionStateCounter]
+	electionCounter          goatomic.Pointer[keptCounter]
+	controlToggleCounter     goatomic.Pointer[keptCounter]
+	snapshotCounter          goatomic.Pointer[keptCounter]
 	serviceAdapter           *serviceAdapter
 	logAdapter               *boundedLogAdapter
 	markFile                 *ClusterMarkFile

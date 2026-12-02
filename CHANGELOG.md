@@ -7,6 +7,14 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
 
 ## Unreleased
 
+### Added
+
+- **cluster: `ClusteredServiceAgent.RequestSnapshot()` and `SnapshotCount()`; `counters.AtomicCounter.CompareAndSet`** (trading-poc cloud-perf 110/156).
+  - Why: trading-poc takes periodic snapshots so a restart replays a short log. Open-source Aeron has no snapshot interval; a member has to trigger the snapshot itself and know that it completed. Found with `ClusterTool snapshot` on the DEV cluster (`docs/labs/snapshot-retention/01`).
+  - `RequestSnapshot()` compare-and-sets the consensus module's control toggle counter (type 202, key begins with the member's cluster id) from NEUTRAL (1) to SNAPSHOT (4) and returns `ToggleResultToggled`, `ToggleResultBusy` (toggle not NEUTRAL, value unchanged) or `ToggleResultUnknown` (counter not found). `SnapshotCount()` returns the value of the snapshot counter (type 205), which the consensus module raises only after the snapshot entry is in the recording log and forced; `false` when the counter is not found. `ToggleResult.String()` gives `toggled`/`busy`/`unknown`.
+  - The 202 and 205 counters are kept and re-validated exactly as the election state counter (type 207) was: kept id plus registration id, constant-time check before each use, re-lookup when it fails. The three share `keptClusterCounter`; `ElectionState()` behaves as before. `counters.Reader.CompareAndSetCounterValue` is new (ids outside the buffer are never written), `AtomicCounter.CompareAndSet` uses it.
+  - Java correspondence: `RequestSnapshot` is `ClusterControl.ToggleState.SNAPSHOT.toggle` (`controlToggle.compareAndSet(NEUTRAL.code(), code())`, `ClusterControl.java`), the same toggle `ClusterTool snapshot` and the admin request use (`ConsensusModuleAgent.java`). Differences: only SNAPSHOT is implemented (no SUSPEND, RESUME, SHUTDOWN, ABORT, no RESUME-from-SUSPEND special case, no node control toggle); Java holds an `AtomicCounter` and never re-checks it, the fork re-validates the kept id before every call; `Busy` covers INACTIVE (follower, election) as well as pending actions, as Java's boolean does.
+
 ### Fixed
 
 - **cluster: snapshot awaits Archive recording completion, acks failures with `NullValue`, and stops on truncated snapshot image** (cloud-perf 111).

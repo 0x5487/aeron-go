@@ -324,3 +324,17 @@ func TestElectionStateIsUnknownUntilTheCounterIsAllocated(t *testing.T) {
 	require.True(t, ok)
 	assert.Equal(t, ElectionStateClosed, got)
 }
+
+// A counter of this cluster that is of another type, the control toggle (type 202), is not the election state: the type
+// decides, so with no election state counter the state is unknown.
+func TestElectionStateIsUnknownWhenOnlyTheControlToggleOfThisClusterExists(t *testing.T) {
+	t.Parallel()
+	const clusterID = int32(7)
+	rec := newElectionRecords(t, 1)
+	rec.set(0, 202, clusterID, 1, int64(ElectionStateClosed))
+	agent := electionAgent(t, clusterID, rec.reader)
+
+	_, ok := agent.ElectionState()
+
+	assert.False(t, ok)
+}

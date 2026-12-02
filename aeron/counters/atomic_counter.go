@@ -51,3 +51,9 @@ func (ac *AtomicCounter) GetAndAdd(delta int64) int64 {
 func (ac *AtomicCounter) Increment() int64 {
 	return ac.GetAndAdd(1)
 }
+
+// CompareAndSet atomically sets the counter to update when its value is expected, and reports whether it did (Aeron's
+// Java AtomicCounter.compareAndSet).
+func (ac *AtomicCounter) CompareAndSet(expected, update int64) bool {
+	return ac.Reader.CompareAndSetCounterValue(ac.CounterId, expected, update)
+}
