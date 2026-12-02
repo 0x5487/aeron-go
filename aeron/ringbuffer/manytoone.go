@@ -61,7 +61,11 @@ func (buf *ManyToOne) Init(buffer *atomic.Buffer) *ManyToOne {
 	if buf.capacity <= 0 {
 		panic("Undelying buffer capacity is infufficient")
 	}
-	util.IsPowerOfTwo(int64(buf.capacity))
+	// As Agrona's RingBufferDescriptor.checkCapacity: the data part must be a power of two, the message names the whole
+	// buffer length.
+	if !util.IsPowerOfTwo(int64(buf.capacity)) {
+		panic(fmt.Sprintf("capacity must be a positive power of 2 + TRAILER_LENGTH: capacity=%d", buffer.Capacity()))
+	}
 
 	buf.maxMsgLength = buf.capacity / 8
 	buf.tailPositionIndex = buf.capacity + descriptor.tailPositionOffset

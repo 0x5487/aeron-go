@@ -274,7 +274,6 @@ func NewArchive(options *Options, context *aeron.Context) (*Archive, error) {
 		responseChannel = archive.Control.Subscription.TryResolveChannelEndpointPort()
 		if time.Since(start) > archive.Options.Timeout {
 			err = fmt.Errorf("Resolving channel endpoint for %s failed", archive.Control.Subscription.Channel())
-			logger.Errorf(err.Error())
 			return nil, err
 		}
 	}
@@ -297,12 +296,12 @@ func NewArchive(options *Options, context *aeron.Context) (*Archive, error) {
 	// Use Auth if requested
 	if archive.Options.AuthEnabled {
 		if err = archive.Proxy.AuthConnectRequest(correlationID, archive.Options.ResponseStream, responseChannel, archive.Options.AuthCredentials); err != nil {
-			logger.Errorf("AuthConnectRequest failed: %s", err)
+			err = fmt.Errorf("auth connect request: %w", err)
 			return nil, err
 		}
 	} else {
 		if err = archive.Proxy.ConnectRequest(correlationID, archive.Options.ResponseStream, responseChannel); err != nil {
-			logger.Errorf("ConnectRequest failed: %s", err)
+			err = fmt.Errorf("connect request: %w", err)
 			return nil, err
 		}
 	}
@@ -331,15 +330,11 @@ func NewArchive(options *Options, context *aeron.Context) (*Archive, error) {
 	}
 
 	if err = archive.Control.State.err; err != nil {
-		logger.Errorf("Connect failed: %s", err)
 		return nil, err
-	} else if archive.Control.State.state != ControlStateConnected {
-		logger.Error("Connect failed")
-	} else {
-		logger.Infof("Archive connection established for sessionId:%d", archive.SessionID)
 	}
+	logger.Infof("Archive connection established for sessionId:%d", archive.SessionID)
 
-	return archive, archive.Control.State.err
+	return archive, nil
 }
 
 // Close will terminate client conductor and remove all publications and subscriptions from the media driver

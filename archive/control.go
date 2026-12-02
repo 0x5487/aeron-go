@@ -283,19 +283,15 @@ func ConnectionControlFragmentHandler(context *PollContext, buffer *atomic.Buffe
 			if controlResponse.Code != codecs.ControlResponseCode.OK {
 				control.State.state = ControlStateError
 				control.State.err = fmt.Errorf("Control Response failure: %s", controlResponse.ErrorMessage)
-				if context.control.archive.Listeners.ErrorListener != nil {
-					context.control.archive.Listeners.ErrorListener(control.State.err)
-				}
 				return
 			}
 
 			// assert state change
-			if control.State.state != ControlStateConnectRequestSent {
+			// The answer to the connect request, or to the challenge response of an authenticated connect.
+			if control.State.state != ControlStateConnectRequestSent && control.State.state != ControlStateChallenged {
 				control.State.state = ControlStateError
 				control.State.err = fmt.Errorf("Control Response not expecting response")
-				if context.control.archive.Listeners.ErrorListener != nil {
-					context.control.archive.Listeners.ErrorListener(control.State.err)
-				}
+				return
 			}
 
 			// Looking good, so update state and store the SessionID
