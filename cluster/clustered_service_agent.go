@@ -15,6 +15,7 @@ package cluster
 import (
 	"errors"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 	goatomic "sync/atomic"
@@ -89,6 +90,10 @@ func NewClusteredServiceAgent(
 	}
 	if options.ServiceId < 0 || options.ServiceId > 127 {
 		return nil, fmt.Errorf("serviceId is outside allowed range (0-127): %d", options.ServiceId)
+	}
+
+	if err := os.MkdirAll(options.ClusterDir, 0o755); err != nil {
+		return nil, fmt.Errorf("cluster directory %s: %w", options.ClusterDir, err)
 	}
 
 	logging.SetLevel(options.Loglevel, "cluster")
