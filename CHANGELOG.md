@@ -23,6 +23,13 @@ it was made and where it was found (trading-poc experiments under `docs/labs/aer
   - The 202 and 205 counters are kept and re-validated exactly as the election state counter (type 207) was: kept id plus registration id, constant-time check before each use, re-lookup when it fails. The three share `keptClusterCounter`; `ElectionState()` behaves as before. `counters.Reader.CompareAndSetCounterValue` is new (ids outside the buffer are never written), `AtomicCounter.CompareAndSet` uses it.
   - Java correspondence: `RequestSnapshot` is `ClusterControl.ToggleState.SNAPSHOT.toggle` (`controlToggle.compareAndSet(NEUTRAL.code(), code())`, `ClusterControl.java`), the same toggle `ClusterTool snapshot` and the admin request use (`ConsensusModuleAgent.java`). Differences: only SNAPSHOT is implemented (no SUSPEND, RESUME, SHUTDOWN, ABORT, no RESUME-from-SUSPEND special case, no node control toggle); Java holds an `AtomicCounter` and never re-checks it, the fork re-validates the kept id before every call; `Busy` covers INACTIVE (follower, election) as well as pending actions, as Java's boolean does.
 
+### Changed
+
+- **client: the client conductor goroutine no longer calls `runtime.LockOSThread()`** (trading-poc go-cpu 01).
+  - Why: the conductor sleeps in its idle strategy (default 4 ms); a goroutine locked to an OS thread makes the Go runtime hand that thread off and wake it again on every park (`stoplockedm`/`startlockedm`, one futex each), about 250 times a second per client. A 30 s CPU profile of trading-poc DEV members showed `runtime.futex` at 54-62% of the Go process CPU, `startlockedm`/`stoplockedm` about 28% of it. Locking does not make the goroutine faster: Go does not pin a thread to a CPU.
+  - Java correspondence: Java starts the conductor with `AgentRunner.startOnThread` (`Aeron.java:174`): one agent, one thread, because a thread is Java's only unit of execution. The Go counterpart of that thread is the goroutine `Start` already launches. Difference: nothing in Java corresponds to `LockOSThread`, so it is removed; the conductor goroutine runs on whichever thread the scheduler gives it.
+  - Side effect: stopping a conductor no longer ends an OS thread. `systests` `startProcess` (Pdeathsig fires when the thread that forked the child ends) does not depend on that: it forks from a goroutine of its own that locks its thread until the child ended; only its comments changed.
+
 ### Fixed
 
 - **cluster: `NewClusteredServiceAgent` creates `options.ClusterDir` before it connects** (trading-poc cloud-dev 13).

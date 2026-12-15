@@ -299,9 +299,6 @@ func (cc *ClientConductor) run(idleStrategy idlestrategy.Idler) {
 	cc.timeOfLastCheckManagedResources = now
 	cc.timeOfLastDoWork = now
 
-	// Stay on the same thread for performance
-	runtime.LockOSThread()
-
 	// Clean exit from this particular go routine
 	defer func() {
 		if err := recover(); err != nil {

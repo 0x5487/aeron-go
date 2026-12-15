@@ -14,8 +14,8 @@ import (
 func init() { runtime.LockOSThread() }
 
 // setupPdeathsig makes Linux kill the child when the OS thread that forked it ends, not when the process ends. A
-// client conductor goroutine calls runtime.LockOSThread and never unlocks, so when a conductor stops the Go runtime
-// ends its thread; a media driver forked from that thread got SIGTERM in the middle of a test.
+// goroutine that calls runtime.LockOSThread and returns ends its thread; a media driver forked from that thread got
+// SIGTERM in the middle of a test.
 func TestStartedProcessSurvivesTheEndOfTheCallersThread(t *testing.T) {
 	t.Parallel()
 	cmd := exec.Command("sleep", "60")
@@ -24,7 +24,7 @@ func TestStartedProcessSurvivesTheEndOfTheCallersThread(t *testing.T) {
 	started := make(chan (<-chan struct{}), 1)
 	failed := make(chan error, 1)
 	go func() {
-		// A goroutine that locks its thread and returns ends the thread, like a stopped client conductor.
+		// A goroutine that locks its thread and returns ends the thread, like any goroutine that locks its thread for good.
 		runtime.LockOSThread()
 		exited, err := startProcess(cmd)
 		if err != nil {
