@@ -343,7 +343,10 @@ func (agent *ClusteredServiceAgent) pollServiceAdapter() {
 		event := agent.activeLogEvent
 		agent.activeLogEvent = nil
 		if err := agent.joinActiveLog(event); err != nil {
-			logger.Errorf("joinActiveLog failed: role=%v isStartup=%v error=%v", event.role, event.isStartup, err)
+			logger.Errorf(
+				"joinActiveLog failed: role=%s isStartup=%v logPosition=%d logSessionId=%d logStreamId=%d error=%v",
+				event.role, event.isStartup, event.logPosition, event.logSessionId, event.logStreamId, err,
+			)
 			if agent.errorCounter != nil {
 				agent.errorCounter.Increment()
 			}
@@ -461,10 +464,17 @@ func (agent *ClusteredServiceAgent) joinActiveLog(event *activeLogEvent) error {
 	agent.markFile.flyweight.MemberId.Set(agent.memberId)
 
 	if event.role == Leader && !event.isStartup {
+		var newlyConnected []*containerClientSession
 		for _, session := range agent.sessions {
+			wasDisconnected := session.response == nil
 			if err := session.connect(agent.aeronClient); err != nil {
-				agent.disconnectEgress()
+				for _, s := range newlyConnected {
+					s.disconnect()
+				}
 				return err
+			}
+			if wasDisconnected && session.response != nil {
+				newlyConnected = append(newlyConnected, session)
 			}
 		}
 	}

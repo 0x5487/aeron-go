@@ -1,5 +1,7 @@
 package cluster
 
+import "fmt"
+
 const (
 	SBEHeaderLength            = 8
 	SessionMessageHeaderLength = 24
@@ -12,6 +14,19 @@ const (
 	Candidate      = 1
 	Leader         = 2
 )
+
+func (r Role) String() string {
+	switch r {
+	case Follower:
+		return "Follower"
+	case Candidate:
+		return "Candidate"
+	case Leader:
+		return "Leader"
+	default:
+		return fmt.Sprintf("Role(%d)", int32(r))
+	}
+}
 
 const (
 	ClusterSchemaId                 = 111

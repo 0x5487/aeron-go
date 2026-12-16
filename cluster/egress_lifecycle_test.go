@@ -514,8 +514,18 @@ func TestEgressLifecycle_PollServiceAdapterLogsAndCountsJoinActiveLogError(t *te
 	errEntries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
 	require.Len(t, errEntries, 1)
 	assert.Contains(t, errEntries[0].Message, "joinActiveLog failed")
-	assert.Contains(t, errEntries[0].Message, "role=")
+	assert.Contains(t, errEntries[0].Message, "role=Leader")
 	assert.Contains(t, errEntries[0].Message, "isStartup=false")
+	assert.Contains(t, errEntries[0].Message, "logPosition=123")
+	assert.Contains(t, errEntries[0].Message, fmt.Sprintf("logSessionId=%d", logPub.SessionID()))
+	assert.Contains(t, errEntries[0].Message, fmt.Sprintf("logStreamId=%d", logStreamID))
+}
+
+func TestRole_String(t *testing.T) {
+	assert.Equal(t, "Follower", Follower.String())
+	assert.Equal(t, "Candidate", Role(Candidate).String())
+	assert.Equal(t, "Leader", Role(Leader).String())
+	assert.Equal(t, "Role(99)", Role(99).String())
 }
 
 func TestEgressLifecycle_ConnectNonRegistrationError(t *testing.T) {
@@ -571,6 +581,7 @@ func TestEgressLifecycle_ConnectNonRegistrationError(t *testing.T) {
 		// AddPublication returns a non-RegistrationError mid-loop.
 		calls := 0
 		var firstPub *aeron.Publication
+		var secondErr error
 		h.agent.addPublication = func(channel string, streamID int32) (*aeron.Publication, error) {
 			calls++
 			if calls == 1 {
@@ -584,13 +595,18 @@ func TestEgressLifecycle_ConnectNonRegistrationError(t *testing.T) {
 			case <-time.After(5 * time.Second):
 				require.FailNow(t, "media driver process did not exit")
 			}
-			return h.agent.aeronClient.AddPublication(channel, streamID)
+			pub, err := h.agent.aeronClient.AddPublication(channel, streamID)
+			secondErr = err
+			return pub, err
 		}
 
 		beforeErrors := h.agent.errorCounter.Get()
 		h.agent.onJoinLog(0, 1<<20, 1, logPub.SessionID(), logStreamID, false, Leader, "aeron:ipc")
 		h.agent.pollServiceAdapter()
 
+		require.Error(t, secondErr)
+		var regErr *aeron.RegistrationError
+		require.False(t, errors.As(secondErr, &regErr), "expected non-RegistrationError, got %T: %v", secondErr, secondErr)
 		require.NotNil(t, firstPub)
 		assert.True(t, firstPub.IsClosed(), "partial egress publication opened earlier in loop must be closed")
 		assert.Nil(t, s7.response)
@@ -606,7 +622,71 @@ func TestEgressLifecycle_ConnectNonRegistrationError(t *testing.T) {
 			}
 		}
 		require.NotEmpty(t, joinErrMsg, "expected joinActiveLog failed error log, got: %v", errEntries)
-		assert.Contains(t, joinErrMsg, "role=")
+		assert.Contains(t, joinErrMsg, "role=Leader")
 		assert.Contains(t, joinErrMsg, "isStartup=false")
+		assert.Contains(t, joinErrMsg, "logPosition=0")
+		assert.Contains(t, joinErrMsg, fmt.Sprintf("logSessionId=%d", logPub.SessionID()))
+		assert.Contains(t, joinErrMsg, fmt.Sprintf("logStreamId=%d", logStreamID))
+	})
+
+	t.Run("joinActiveLog preserves pre-existing Leader connections when another session fails with non-RegistrationError", func(t *testing.T) {
+		logs := captureErrorLogs(t)
+		h := newEgressTestHarnessWithTimeout(t, Leader, 500*time.Millisecond)
+		port7, port8 := freeUDPPort(t), freeUDPPort(t)
+		stream7, stream8 := int32(116), int32(117)
+		ch7 := udpChannelWithTermLength(port7, "64k")
+		ch8 := udpChannelWithTermLength(port8, "64k")
+
+		// Session 7 opens while Leader (already connected).
+		require.NoError(t, h.agent.onSessionOpen(1, 0, 7, 1000, stream7, ch7, nil))
+		s7 := sessionOf(t, h.agent, 7)
+		pub7 := s7.response
+		require.NotNil(t, pub7)
+		require.False(t, pub7.IsClosed())
+
+		// Session 8 exists without an open publication (e.g. opened prior to connect or RegistrationError).
+		s8 := newContainerClientSession(8, stream8, ch8, nil, h.agent)
+		h.agent.sessions[8] = s8
+		require.Nil(t, s8.response)
+
+		logStreamID := h.nextStreamID
+		h.nextStreamID++
+		logPub, err := h.helperClient.AddPublication("aeron:ipc", logStreamID)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = logPub.Close() })
+
+		var connectErr error
+		h.agent.addPublication = func(channel string, streamID int32) (*aeron.Publication, error) {
+			h.stopDriver()
+			select {
+			case <-h.md.Exited():
+			case <-time.After(5 * time.Second):
+				require.FailNow(t, "media driver process did not exit")
+			}
+			pub, err := h.agent.aeronClient.AddPublication(channel, streamID)
+			connectErr = err
+			return pub, err
+		}
+
+		beforeErrors := h.agent.errorCounter.Get()
+		h.agent.onJoinLog(0, 1<<20, 1, logPub.SessionID(), logStreamID, false, Leader, "aeron:ipc")
+		h.agent.pollServiceAdapter()
+
+		require.Error(t, connectErr)
+		var regErr *aeron.RegistrationError
+		require.False(t, errors.As(connectErr, &regErr), "expected non-RegistrationError, got %T: %v", connectErr, connectErr)
+		assert.Same(t, pub7, s7.response, "pre-existing Leader session must keep its response publication")
+		assert.False(t, pub7.IsClosed(), "pre-existing Leader session publication must remain open")
+		assert.Nil(t, s8.response)
+		assert.Equal(t, Role(Leader), h.agent.Role())
+		assert.Equal(t, beforeErrors+1, h.agent.errorCounter.Get())
+		errEntries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
+		require.Len(t, errEntries, 1)
+		assert.Contains(t, errEntries[0].Message, "joinActiveLog failed")
+		assert.Contains(t, errEntries[0].Message, "role=Leader")
+		assert.Contains(t, errEntries[0].Message, "isStartup=false")
+		assert.Contains(t, errEntries[0].Message, "logPosition=0")
+		assert.Contains(t, errEntries[0].Message, fmt.Sprintf("logSessionId=%d", logPub.SessionID()))
+		assert.Contains(t, errEntries[0].Message, fmt.Sprintf("logStreamId=%d", logStreamID))
 	})
 }
