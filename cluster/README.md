@@ -14,7 +14,11 @@ is specified in xml using the [Simple Binary Encoding (SBE)](https://github.com/
 ## Current State
 The implementation is functional and mostly feature complete, including support
 for snapshotting, timers, multiple services within the same cluster, sending messages
-back to cluster sessions, and service mark files. The [Cluster](cluster.go) interface
+back to cluster sessions, and service mark files. Session egress publications are
+opened only when `Leader` (never on followers or snapshot load) and closed on
+session close, step-down, or termination; unlike Java's `isRespondingService`
+option, all services are treated as responding (see [CHANGELOG.md](../CHANGELOG.md)).
+The [Cluster](cluster.go) interface
 lacks of the methods of its [Java equivalent](https://github.com/real-logic/aeron/blob/master/aeron-cluster/src/main/java/io/aeron/cluster/service/Cluster.java),
 but these would be trivial additions.
 

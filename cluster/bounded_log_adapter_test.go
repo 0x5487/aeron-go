@@ -269,7 +269,7 @@ func TestBoundedLogAdapterRejectsOutOfRangeSessionClose(t *testing.T) {
 			service := &sessionRecorder{}
 			agent := &ClusteredServiceAgent{
 				service:     service,
-				sessions:    map[int64]ClientSession{7: &containerClientSession{id: 7}},
+				sessions:    map[int64]*containerClientSession{7: &containerClientSession{id: 7}},
 				clusterTime: 1234,
 				logPosition: 99,
 			}
@@ -300,7 +300,7 @@ func TestBoundedLogAdapterAppliesALegalSessionClose(t *testing.T) {
 	session := &containerClientSession{id: 7}
 	agent := &ClusteredServiceAgent{
 		service:     service,
-		sessions:    map[int64]ClientSession{7: session},
+		sessions:    map[int64]*containerClientSession{7: session},
 		clusterTime: 1234,
 		logPosition: 99,
 	}
@@ -342,7 +342,7 @@ func TestBoundedLogAdapterRejectsOutOfRangeSessionMessageHeader(t *testing.T) {
 			service := &sessionRecorder{}
 			agent := &ClusteredServiceAgent{
 				service:     service,
-				sessions:    map[int64]ClientSession{7: &containerClientSession{id: 7}},
+				sessions:    map[int64]*containerClientSession{7: &containerClientSession{id: 7}},
 				clusterTime: 1234,
 				logPosition: 99,
 			}
@@ -371,7 +371,7 @@ func TestBoundedLogAdapterJudgesEachSessionMessageOnItsOwnBytes(t *testing.T) {
 	service := &sessionRecorder{}
 	agent := &ClusteredServiceAgent{
 		service:  service,
-		sessions: map[int64]ClientSession{7: &containerClientSession{id: 7}},
+		sessions: map[int64]*containerClientSession{7: &containerClientSession{id: 7}},
 	}
 	logs := captureErrorLogs(t)
 	adapter := newBoundedLogAdapter(&Options{LogFragmentLimit: 10})

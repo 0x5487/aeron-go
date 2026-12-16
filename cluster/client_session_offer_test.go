@@ -51,3 +51,25 @@ func TestContainerClientSessionOffer_FollowerIsMocked(t *testing.T) {
 	res := s.Offer(atomic.MakeBuffer(make([]byte, n)), 0, n, nil)
 	assert.Equal(t, int64(ClientSessionMockedOffer), res)
 }
+
+// TestContainerClientSessionOffer_NilPublicationReturnsNotConnected: when response is nil, Leader returns NotConnected
+// without panicking while Follower still returns ClientSessionMockedOffer.
+func TestContainerClientSessionOffer_NilPublicationReturnsNotConnected(t *testing.T) {
+	buf := atomic.MakeBuffer([]byte("hello"))
+	hdr := codecs.MakeClusterMessageBuffer(SessionMessageHeaderTemplateId, SessionMessageHdrBlockLength)
+
+	leaderAgent := &ClusteredServiceAgent{role: Leader, sessionMsgHdrBuffer: hdr}
+	leaderSession := &containerClientSession{id: 7, agent: leaderAgent, response: nil}
+	var res int64
+	require.NotPanics(t, func() {
+		res = leaderSession.Offer(buf, 0, buf.Capacity(), nil)
+	})
+	assert.Equal(t, aeron.NotConnected, res)
+
+	followerAgent := &ClusteredServiceAgent{role: Follower, sessionMsgHdrBuffer: hdr}
+	followerSession := &containerClientSession{id: 7, agent: followerAgent, response: nil}
+	require.NotPanics(t, func() {
+		res = followerSession.Offer(buf, 0, buf.Capacity(), nil)
+	})
+	assert.Equal(t, int64(ClientSessionMockedOffer), res)
+}

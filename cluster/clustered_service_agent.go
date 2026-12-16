@@ -70,7 +70,7 @@ type ClusteredServiceAgent struct {
 	isServiceActive          bool
 	role                     Role
 	service                  ClusteredService
-	sessions                 map[int64]ClientSession
+	sessions                 map[int64]*containerClientSession
 	commitPosition           *counters.ReadableCounter
 	sessionMsgHdrBuffer      *atomic.Buffer
 	errorCounter             *counters.AtomicCounter
@@ -145,7 +145,7 @@ func NewClusteredServiceAgent(
 		service:             service,
 		logPosition:         NullPosition,
 		terminationPosition: NullPosition,
-		sessions:            map[int64]ClientSession{},
+		sessions:            map[int64]*containerClientSession{},
 		sessionMsgHdrBuffer: codecs.MakeClusterMessageBuffer(SessionMessageHeaderTemplateId, SessionMessageHdrBlockLength),
 		errorCounter:        errorCounter.Counter(),
 		errorCounterHandle:  errorCounter,
@@ -361,6 +361,7 @@ func (agent *ClusteredServiceAgent) terminate() {
 		NullValue,
 		agent.opts.ServiceId,
 	)
+	agent.disconnectEgress()
 	agent.terminationPosition = NullPosition
 	if agent.errorCounterHandle != nil {
 		if err := agent.errorCounterHandle.Close(); err != nil {
@@ -424,6 +425,9 @@ type activeLogEvent struct {
 }
 
 func (agent *ClusteredServiceAgent) joinActiveLog(event *activeLogEvent) error {
+	if event.role != Leader {
+		agent.disconnectEgress()
+	}
 	logSub, err := agent.aeronClient.AddSubscription(event.logChannel, event.logStreamId)
 	if err != nil {
 		return err
@@ -449,6 +453,14 @@ func (agent *ClusteredServiceAgent) joinActiveLog(event *activeLogEvent) error {
 	agent.memberId = event.memberId
 	agent.markFile.flyweight.MemberId.Set(agent.memberId)
 
+	if event.role == Leader && !event.isStartup {
+		for _, session := range agent.sessions {
+			if err := session.connect(agent.aeronClient); err != nil {
+				return err
+			}
+		}
+	}
+
 	agent.setRole(event.role)
 	return nil
 }
@@ -461,7 +473,14 @@ func (agent *ClusteredServiceAgent) closeLog() {
 	if err := agent.logAdapter.Close(); err != nil {
 		logger.Errorf("error closing log image: %v", err)
 	}
+	agent.disconnectEgress()
 	agent.setRole(Follower)
+}
+
+func (agent *ClusteredServiceAgent) disconnectEgress() {
+	for _, session := range agent.sessions {
+		session.disconnect()
+	}
 }
 
 func (agent *ClusteredServiceAgent) setRole(newRole Role) {
@@ -497,23 +516,22 @@ func (agent *ClusteredServiceAgent) onSessionOpen(
 	if _, ok := agent.sessions[clusterSessionId]; ok {
 		return fmt.Errorf("clashing open session - id=%d leaderTermId=%d logPos=%d",
 			clusterSessionId, leadershipTermId, logPosition)
-	} else {
-		session, err := newContainerClientSession(
-			clusterSessionId,
-			responseStreamId,
-			responseChannel,
-			encodedPrincipal,
-			agent,
-		)
-		if err != nil {
+	}
+	session := newContainerClientSession(
+		clusterSessionId,
+		responseStreamId,
+		responseChannel,
+		encodedPrincipal,
+		agent,
+	)
+	if agent.role == Leader {
+		if err := session.connect(agent.aeronClient); err != nil {
 			return err
 		}
-		// TODO: looks like we only want to connect if this is the leader
-		// currently always connecting
-
-		agent.sessions[session.id] = session
-		agent.service.OnSessionOpen(session, timestamp)
 	}
+
+	agent.sessions[session.id] = session
+	agent.service.OnSessionOpen(session, timestamp)
 	return nil
 }
 
@@ -529,6 +547,7 @@ func (agent *ClusteredServiceAgent) onSessionClose(
 
 	if session, ok := agent.sessions[clusterSessionId]; ok {
 		delete(agent.sessions, clusterSessionId)
+		session.disconnect()
 		agent.service.OnSessionClose(session, timestamp, closeReason)
 	} else {
 		logger.Errorf("onSessionClose: unknown session - id=%d leaderTermId=%d logPos=%d reason=%v",
@@ -816,6 +835,9 @@ func (agent *ClusteredServiceAgent) offerToSession(
 ) int64 {
 	if agent.role != Leader {
 		return ClientSessionMockedOffer
+	}
+	if publication == nil {
+		return aeron.NotConnected
 	}
 
 	hdrBuf := agent.sessionMsgHdrBuffer

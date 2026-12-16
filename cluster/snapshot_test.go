@@ -139,7 +139,7 @@ func TestLoadSnapshotImage_FailsOnTruncatedClosedImage(t *testing.T) {
 			agent := &ClusteredServiceAgent{
 				opts:     opts,
 				service:  service,
-				sessions: map[int64]ClientSession{},
+				sessions: map[int64]*containerClientSession{},
 			}
 			img := &scriptedImage{queue: tt.fragments, closed: true}
 
@@ -160,7 +160,7 @@ func TestLoadSnapshotImage_LoadsCompleteSnapshotOnClosedImage(t *testing.T) {
 	agent := &ClusteredServiceAgent{
 		opts:     NewOptions(),
 		service:  service,
-		sessions: map[int64]ClientSession{},
+		sessions: map[int64]*containerClientSession{},
 	}
 	img := &scriptedImage{
 		queue: []scriptedFragment{

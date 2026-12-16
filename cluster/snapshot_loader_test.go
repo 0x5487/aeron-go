@@ -41,7 +41,7 @@ func TestSnapshotLoaderRejectsOutOfRangeClientSession(t *testing.T) {
 		{buf: msg, flags: testFlagUnfragmented},
 		{buf: encodedClusterMessage(t, &next), flags: testFlagUnfragmented},
 	}}
-	agent := &ClusteredServiceAgent{sessions: map[int64]ClientSession{}}
+	agent := &ClusteredServiceAgent{sessions: map[int64]*containerClientSession{}}
 	loader := newSnapshotLoader(agent, img)
 
 	require.Equal(t, 1, loader.poll(), "the BEGIN marker is read")
@@ -108,7 +108,7 @@ func TestSnapshotLoaderStopsAtAWrongSnapshotType(t *testing.T) {
 		ResponseStreamId: 3,
 		ResponseChannel:  []byte("aeron:ipc"),
 	}
-	agent := &ClusteredServiceAgent{sessions: map[int64]ClientSession{}}
+	agent := &ClusteredServiceAgent{sessions: map[int64]*containerClientSession{}}
 	img := &scriptedImage{queue: []scriptedFragment{
 		{buf: encodedClusterMessage(t, &marker), flags: testFlagUnfragmented},
 		{buf: encodedClusterMessage(t, &session), flags: testFlagUnfragmented},
@@ -132,7 +132,7 @@ func TestLoadSnapshotImageStopsOnAnUndecodableFragment(t *testing.T) {
 	agent := &ClusteredServiceAgent{
 		opts:     NewOptions(),
 		service:  service,
-		sessions: map[int64]ClientSession{},
+		sessions: map[int64]*containerClientSession{},
 	}
 	marker := codecs.SnapshotMarker{
 		TypeId:           math.MinInt64,
@@ -169,7 +169,7 @@ func TestLoadSnapshotImageReturnsALoaderError(t *testing.T) {
 	agent := &ClusteredServiceAgent{
 		opts:     NewOptions(),
 		service:  service,
-		sessions: map[int64]ClientSession{},
+		sessions: map[int64]*containerClientSession{},
 	}
 	marker := codecs.SnapshotMarker{
 		TypeId:     snapshotTypeId + 1,
@@ -241,7 +241,7 @@ func TestSnapshotLoaderRecordsAnUndecodableFragment(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			msg := tt.message(t)
 			session := codecs.ClientSession{ClusterSessionId: 7, ResponseStreamId: 3, ResponseChannel: []byte("aeron:ipc")}
-			agent := &ClusteredServiceAgent{sessions: map[int64]ClientSession{}}
+			agent := &ClusteredServiceAgent{sessions: map[int64]*containerClientSession{}}
 			img := &scriptedImage{queue: []scriptedFragment{
 				{buf: msg, flags: testFlagUnfragmented},
 				{buf: encodedClusterMessage(t, &session), flags: testFlagUnfragmented},

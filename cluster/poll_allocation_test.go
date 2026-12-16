@@ -125,7 +125,7 @@ func TestBoundedLogAdapterSessionMessageAllocatesNothing(t *testing.T) {
 	header := fragmentHeader(testFlagUnfragmented)
 	agent := &ClusteredServiceAgent{
 		service:  &sessionRecorder{},
-		sessions: map[int64]ClientSession{7: &containerClientSession{id: 7}},
+		sessions: map[int64]*containerClientSession{7: &containerClientSession{id: 7}},
 	}
 	adapter := newBoundedLogAdapter(NewOptions())
 	adapter.agent = agent
@@ -241,7 +241,7 @@ func TestBoundedLogAdapterRejectsOutOfRangeSessionOpen(t *testing.T) {
 	require.NoError(t, event.Encode(codecs.NewSbeGoMarshaller(), &body, false))
 	msg := clusterMessage(sessionOpenTemplateId, event.SbeBlockLength(), event.SbeSchemaVersion(), body.Bytes())
 
-	agent := &ClusteredServiceAgent{sessions: map[int64]ClientSession{}}
+	agent := &ClusteredServiceAgent{sessions: map[int64]*containerClientSession{}}
 	adapter := newBoundedLogAdapter(NewOptions())
 	adapter.agent = agent
 	adapter.image = &scriptedImage{queue: []scriptedFragment{{

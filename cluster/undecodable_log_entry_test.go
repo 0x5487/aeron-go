@@ -317,7 +317,7 @@ func TestBoundedLogAdapterStopsOnAnUndecodableEntry(t *testing.T) {
 			agent := &ClusteredServiceAgent{
 				opts:        NewOptions(),
 				service:     service,
-				sessions:    map[int64]ClientSession{7: &containerClientSession{id: 7}},
+				sessions:    map[int64]*containerClientSession{7: &containerClientSession{id: 7}},
 				clusterTime: 1234,
 				logPosition: 99,
 			}

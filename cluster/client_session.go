@@ -13,6 +13,8 @@
 package cluster
 
 import (
+	"errors"
+
 	"github.com/lirm/aeron-go/aeron"
 	"github.com/lirm/aeron-go/aeron/atomic"
 	"github.com/lirm/aeron-go/aeron/logbuffer/term"
@@ -51,19 +53,41 @@ func newContainerClientSession(
 	responseChannel string,
 	encodedPrincipal []byte,
 	agent *ClusteredServiceAgent,
-) (*containerClientSession, error) {
-	pub, err := agent.aeronClient.AddPublication(responseChannel, responseStreamId)
-	if err != nil {
-		return nil, err
-	}
+) *containerClientSession {
 	return &containerClientSession{
 		id:               id,
 		responseStreamId: responseStreamId,
 		responseChannel:  responseChannel,
 		encodedPrincipal: encodedPrincipal,
 		agent:            agent,
-		response:         pub,
-	}, nil
+	}
+}
+
+func (s *containerClientSession) connect(aeronClient *aeron.Aeron) error {
+	if s.response != nil {
+		return nil
+	}
+	pub, err := aeronClient.AddPublication(s.responseChannel, s.responseStreamId)
+	if err != nil {
+		var regErr *aeron.RegistrationError
+		if errors.As(err, &regErr) {
+			logger.Warningf("failed to connect session response publication: %v", err)
+			if s.agent != nil && s.agent.errorCounter != nil {
+				s.agent.errorCounter.Increment()
+			}
+			return nil
+		}
+		return err
+	}
+	s.response = pub
+	return nil
+}
+
+func (s *containerClientSession) disconnect() {
+	if s.response != nil {
+		closePublication(s.response)
+		s.response = nil
+	}
 }
 
 func (s *containerClientSession) Id() int64 {

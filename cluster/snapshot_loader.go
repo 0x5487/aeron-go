@@ -138,14 +138,9 @@ func (loader *snapshotLoader) onFragment(
 		if err := s.Decode(loader.marshaller, buf, version, blockLength, rangeCheck); err != nil {
 			loader.undecodable(buffer, entryOffset, entryLength, header, templateId, loader.leadershipTermId, err)
 		} else {
-			container, err := newContainerClientSession(
+			container := newContainerClientSession(
 				s.ClusterSessionId, s.ResponseStreamId, string(s.ResponseChannel), s.EncodedPrincipal, loader.agent)
-			if err == nil {
-				loader.agent.addSessionFromSnapshot(container)
-			} else {
-				loader.err = err
-				loader.isDone = true
-			}
+			loader.agent.addSessionFromSnapshot(container)
 		}
 	default:
 		loader.undecodable(buffer, entryOffset, entryLength, header, templateId, loader.leadershipTermId,
