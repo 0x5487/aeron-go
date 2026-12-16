@@ -75,6 +75,8 @@ type ClusteredServiceAgent struct {
 	sessionMsgHdrBuffer      *atomic.Buffer
 	errorCounter             *counters.AtomicCounter
 	errorCounterHandle       *aeron.Counter
+	// addPublication overrides aeronClient.AddPublication in tests.
+	addPublication func(channel string, streamID int32) (*aeron.Publication, error)
 }
 
 func NewClusteredServiceAgent(
@@ -340,7 +342,12 @@ func (agent *ClusteredServiceAgent) pollServiceAdapter() {
 	if agent.activeLogEvent != nil && agent.logAdapter.image == nil {
 		event := agent.activeLogEvent
 		agent.activeLogEvent = nil
-		agent.joinActiveLog(event)
+		if err := agent.joinActiveLog(event); err != nil {
+			logger.Errorf("joinActiveLog failed: role=%v isStartup=%v error=%v", event.role, event.isStartup, err)
+			if agent.errorCounter != nil {
+				agent.errorCounter.Increment()
+			}
+		}
 	}
 
 	if agent.terminationPosition != NullPosition && agent.logPosition >= agent.terminationPosition {
@@ -456,6 +463,7 @@ func (agent *ClusteredServiceAgent) joinActiveLog(event *activeLogEvent) error {
 	if event.role == Leader && !event.isStartup {
 		for _, session := range agent.sessions {
 			if err := session.connect(agent.aeronClient); err != nil {
+				agent.disconnectEgress()
 				return err
 			}
 		}
@@ -848,7 +856,10 @@ func (agent *ClusteredServiceAgent) offerToSession(
 
 func (agent *ClusteredServiceAgent) getClientSession(id int64) (ClientSession, bool) {
 	session, ok := agent.sessions[id]
-	return session, ok
+	if !ok {
+		return nil, false
+	}
+	return session, true
 }
 
 func (agent *ClusteredServiceAgent) closeClientSession(id int64) {

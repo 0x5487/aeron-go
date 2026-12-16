@@ -67,7 +67,11 @@ func (s *containerClientSession) connect(aeronClient *aeron.Aeron) error {
 	if s.response != nil {
 		return nil
 	}
-	pub, err := aeronClient.AddPublication(s.responseChannel, s.responseStreamId)
+	addPub := aeronClient.AddPublication
+	if s.agent != nil && s.agent.addPublication != nil {
+		addPub = s.agent.addPublication
+	}
+	pub, err := addPub(s.responseChannel, s.responseStreamId)
 	if err != nil {
 		var regErr *aeron.RegistrationError
 		if errors.As(err, &regErr) {

@@ -1,10 +1,12 @@
 package cluster
 
 import (
+	"errors"
 	"fmt"
 	"net"
-	"os"
 	"path/filepath"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -18,41 +20,17 @@ import (
 	"go.uber.org/zap/zapcore"
 )
 
-// startDriver starts the Java media driver of systests. The driver's jar path is relative to the systests directory,
-// so the test temporarily changes working directory while starting it.
-func startDriver(t *testing.T) *driver.MediaDriver {
+func startDriver(t *testing.T) (*driver.MediaDriver, func()) {
 	t.Helper()
-	wd, err := os.Getwd()
+	jarPath := filepath.Join("..", "systests", "driver", "aeron-all-1.53.3.jar")
+	md, err := driver.StartMediaDriverWithJar(jarPath)
 	require.NoError(t, err)
-	require.NoError(t, os.Chdir(filepath.Join("..", "systests")))
-	restored := false
-	restore := func() {
-		if !restored {
-			restored = true
-			require.NoError(t, os.Chdir(wd))
-		}
+	var stopOnce sync.Once
+	stop := func() {
+		stopOnce.Do(md.StopMediaDriver)
 	}
-	t.Cleanup(restore)
-	md, err := driver.StartMediaDriver()
-	restore()
-	require.NoError(t, err)
-	t.Cleanup(md.StopMediaDriver)
-	return md
-}
-
-func waitForCondition(t *testing.T, timeout time.Duration, msg string, cond func() bool) {
-	t.Helper()
-	deadline := time.NewTimer(timeout)
-	defer deadline.Stop()
-	tick := time.NewTicker(5 * time.Millisecond)
-	defer tick.Stop()
-	for !cond() {
-		select {
-		case <-deadline.C:
-			require.FailNow(t, msg)
-		case <-tick.C:
-		}
-	}
+	t.Cleanup(stop)
+	return md, stop
 }
 
 func freeUDPPort(t *testing.T) int {
@@ -93,6 +71,7 @@ func (s *egressTestService) OnTerminate(Cluster) {
 
 type egressTestHarness struct {
 	md           *driver.MediaDriver
+	stopDriver   func()
 	agent        *ClusteredServiceAgent
 	service      *egressTestService
 	helperClient *aeron.Aeron
@@ -100,9 +79,9 @@ type egressTestHarness struct {
 	nextStreamID int32
 }
 
-func newEgressTestHarness(t *testing.T, initialRole Role) *egressTestHarness {
+func newEgressTestHarnessWithTimeout(t *testing.T, initialRole Role, driverTimeout time.Duration) *egressTestHarness {
 	t.Helper()
-	md := startDriver(t)
+	md, stopDriver := startDriver(t)
 
 	helperClient, err := aeron.Connect(aeron.NewContext().AeronDir(md.TempDir).MediaDriverTimeout(10 * time.Second))
 	require.NoError(t, err)
@@ -118,7 +97,7 @@ func newEgressTestHarness(t *testing.T, initialRole Role) *egressTestHarness {
 	t.Cleanup(func() { _ = cmSub.Close() })
 
 	svc := &egressTestService{}
-	aeronCtx := aeron.NewContext().AeronDir(md.TempDir).MediaDriverTimeout(10 * time.Second)
+	aeronCtx := aeron.NewContext().AeronDir(md.TempDir).MediaDriverTimeout(driverTimeout)
 	agent, err := NewClusteredServiceAgent(aeronCtx, opts, svc)
 	require.NoError(t, err)
 	t.Cleanup(func() {
@@ -132,16 +111,23 @@ func newEgressTestHarness(t *testing.T, initialRole Role) *egressTestHarness {
 
 	agent.role = initialRole
 	agent.logPosition = 0
-	waitForCondition(t, 5*time.Second, "consensus module proxy publication did not connect", agent.proxy.publication.IsConnected)
+	require.Eventually(t, agent.proxy.publication.IsConnected, 5*time.Second, 5*time.Millisecond,
+		"consensus module proxy publication did not connect")
 
 	return &egressTestHarness{
 		md:           md,
+		stopDriver:   stopDriver,
 		agent:        agent,
 		service:      svc,
 		helperClient: helperClient,
 		cmSub:        cmSub,
 		nextStreamID: 2000,
 	}
+}
+
+func newEgressTestHarness(t *testing.T, initialRole Role) *egressTestHarness {
+	t.Helper()
+	return newEgressTestHarnessWithTimeout(t, initialRole, 10*time.Second)
 }
 
 func (h *egressTestHarness) joinLog(t *testing.T, role Role, isStartup bool) {
@@ -414,4 +400,213 @@ func TestEgressLifecycle_ConnectRegistrationErrorDoesNotFailOpen(t *testing.T) {
 	assert.Nil(t, sess8.response)
 	assert.Equal(t, Role(Leader), h.agent.Role())
 	assert.Equal(t, beforeErrors+4, h.agent.errorCounter.Get())
+}
+
+func TestGetClientSession_MissingReturnsUntypedNil(t *testing.T) {
+	agent := &ClusteredServiceAgent{sessions: map[int64]*containerClientSession{}}
+	s, ok := agent.getClientSession(999)
+	assert.False(t, ok)
+	assert.True(t, s == nil, "missing session must return untyped nil interface, not typed-nil")
+}
+
+func TestEgressLifecycle_SnapshotSessionConnectsOnPromotionToLeader(t *testing.T) {
+	h := newEgressTestHarness(t, Follower)
+	port := freeUDPPort(t)
+	streamID := int32(109)
+	ch64 := udpChannelWithTermLength(port, "64k")
+	ch128 := udpChannelWithTermLength(port, "128k")
+
+	sessionMsg := encodedClusterMessage(t, &codecs.ClientSession{
+		ClusterSessionId: 7,
+		ResponseStreamId: streamID,
+		ResponseChannel:  []byte(ch64),
+	})
+	img := &scriptedImage{queue: []scriptedFragment{
+		{buf: snapshotMarkerMessage(t, codecs.SnapshotMark.BEGIN, 1), flags: testFlagUnfragmented},
+		{buf: sessionMsg, flags: testFlagUnfragmented},
+		{buf: snapshotMarkerMessage(t, codecs.SnapshotMark.END, 1), flags: testFlagUnfragmented},
+	}}
+
+	require.NoError(t, h.agent.loadSnapshotImage(img))
+	sess := sessionOf(t, h.agent, 7)
+	require.Nil(t, sess.response)
+
+	h.joinLog(t, Leader, false)
+
+	require.NotNil(t, sess.response, "snapshot-loaded session must connect when promoted to leader (isStartup=false)")
+	assert.False(t, sess.response.IsClosed())
+	assertTermLengthRejectedOnDriver(t, h.helperClient, ch128, streamID)
+}
+
+func TestEgressLifecycle_StartupLeaderOpensNewSessionAfterJoin(t *testing.T) {
+	h := newEgressTestHarness(t, Follower)
+	snapPort, livePort := freeUDPPort(t), freeUDPPort(t)
+	snapStream, liveStream := int32(110), int32(111)
+	snapCh64 := udpChannelWithTermLength(snapPort, "64k")
+	liveCh64 := udpChannelWithTermLength(livePort, "64k")
+	liveCh128 := udpChannelWithTermLength(livePort, "128k")
+
+	sessionMsg := encodedClusterMessage(t, &codecs.ClientSession{
+		ClusterSessionId: 7,
+		ResponseStreamId: snapStream,
+		ResponseChannel:  []byte(snapCh64),
+	})
+	img := &scriptedImage{queue: []scriptedFragment{
+		{buf: snapshotMarkerMessage(t, codecs.SnapshotMark.BEGIN, 1), flags: testFlagUnfragmented},
+		{buf: sessionMsg, flags: testFlagUnfragmented},
+		{buf: snapshotMarkerMessage(t, codecs.SnapshotMark.END, 1), flags: testFlagUnfragmented},
+	}}
+	require.NoError(t, h.agent.loadSnapshotImage(img))
+
+	h.joinLog(t, Leader, true)
+	snapSess := sessionOf(t, h.agent, 7)
+	assert.Nil(t, snapSess.response, "startup leader must not connect snapshot session")
+
+	require.NoError(t, h.agent.onSessionOpen(1, 0, 8, 1000, liveStream, liveCh64, nil))
+	liveSess := sessionOf(t, h.agent, 8)
+	require.NotNil(t, liveSess.response, "new session opened after startup leader join must connect")
+	assert.False(t, liveSess.response.IsClosed())
+	assert.Nil(t, snapSess.response)
+	assertTermLengthRejectedOnDriver(t, h.helperClient, liveCh128, liveStream)
+}
+
+func TestEgressLifecycle_RepeatedLeaderJoinDoesNotDuplicatePublication(t *testing.T) {
+	h := newEgressTestHarness(t, Leader)
+	port := freeUDPPort(t)
+	streamID := int32(112)
+	ch64 := udpChannelWithTermLength(port, "64k")
+	ch128 := udpChannelWithTermLength(port, "128k")
+
+	require.NoError(t, h.agent.onSessionOpen(1, 0, 7, 1000, streamID, ch64, nil))
+	sess := sessionOf(t, h.agent, 7)
+	pub1 := sess.response
+	require.NotNil(t, pub1)
+
+	// Receiving another non-startup Leader joinActiveLog must not replace or leak a second publication link.
+	h.joinLog(t, Leader, false)
+	assert.Same(t, pub1, sess.response)
+	assert.False(t, pub1.IsClosed())
+
+	// If connect() had opened a second publication link on the driver, closing sess once on sessionClose would leave
+	// the leaked link ACTIVE and block ch128 on the driver.
+	h.agent.onSessionClose(1, 0, 7, 2000, codecs.CloseReason.CLIENT_ACTION)
+	assert.True(t, pub1.IsClosed())
+	assertTermLengthAvailableOnDriver(t, h.agent.aeronClient, ch128, streamID)
+}
+
+func TestEgressLifecycle_PollServiceAdapterLogsAndCountsJoinActiveLogError(t *testing.T) {
+	logs := captureErrorLogs(t)
+	h := newEgressTestHarness(t, Follower)
+
+	logStreamID := h.nextStreamID
+	h.nextStreamID++
+	logPub, err := h.helperClient.AddPublication("aeron:ipc", logStreamID)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = logPub.Close() })
+
+	// Trigger an existing joinActiveLog error path: event.logPosition != agent.logPosition.
+	beforeErrors := h.agent.errorCounter.Get()
+	h.agent.onJoinLog(123, 1<<20, 1, logPub.SessionID(), logStreamID, false, Leader, "aeron:ipc")
+	h.agent.pollServiceAdapter()
+
+	assert.Equal(t, Role(Follower), h.agent.Role())
+	assert.Equal(t, beforeErrors+1, h.agent.errorCounter.Get())
+	errEntries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
+	require.Len(t, errEntries, 1)
+	assert.Contains(t, errEntries[0].Message, "joinActiveLog failed")
+	assert.Contains(t, errEntries[0].Message, "role=")
+	assert.Contains(t, errEntries[0].Message, "isStartup=false")
+}
+
+func TestEgressLifecycle_ConnectNonRegistrationError(t *testing.T) {
+	t.Run("connect and onSessionOpen propagate non-RegistrationError and do not store session", func(t *testing.T) {
+		h := newEgressTestHarnessWithTimeout(t, Leader, 500*time.Millisecond)
+		port := freeUDPPort(t)
+		streamID := int32(113)
+		ch64 := udpChannelWithTermLength(port, "64k")
+
+		// Stop the media driver so AddPublication fails with a non-RegistrationError (driver timeout / inactive).
+		h.stopDriver()
+		select {
+		case <-h.md.Exited():
+		case <-time.After(5 * time.Second):
+			require.FailNow(t, "media driver process did not exit")
+		}
+
+		// 1. Direct connect() propagates non-RegistrationError and keeps response nil.
+		direct := newContainerClientSession(7, streamID, ch64, nil, h.agent)
+		err := direct.connect(h.agent.aeronClient)
+		require.Error(t, err)
+		var regErr *aeron.RegistrationError
+		require.False(t, errors.As(err, &regErr), "expected non-RegistrationError, got %T: %v", err, err)
+		assert.Nil(t, direct.response)
+
+		// 2. onSessionOpen returns the error and does not store the session.
+		err = h.agent.onSessionOpen(1, 0, 8, 1000, streamID, ch64, nil)
+		require.Error(t, err)
+		require.False(t, errors.As(err, &regErr))
+		_, exists := h.agent.getClientSession(8)
+		assert.False(t, exists, "session must not be stored when connect fails with non-RegistrationError")
+	})
+
+	t.Run("joinActiveLog rolls back partial connections, logs error, increments counter, and keeps Follower role", func(t *testing.T) {
+		logs := captureErrorLogs(t)
+		h := newEgressTestHarnessWithTimeout(t, Follower, 500*time.Millisecond)
+		port1, port2 := freeUDPPort(t), freeUDPPort(t)
+		stream1, stream2 := int32(114), int32(115)
+		ch1 := udpChannelWithTermLength(port1, "64k")
+		ch2 := udpChannelWithTermLength(port2, "64k")
+
+		require.NoError(t, h.agent.onSessionOpen(1, 0, 7, 1000, stream1, ch1, nil))
+		require.NoError(t, h.agent.onSessionOpen(1, 0, 8, 1001, stream2, ch2, nil))
+		s7, s8 := sessionOf(t, h.agent, 7), sessionOf(t, h.agent, 8)
+
+		logStreamID := h.nextStreamID
+		h.nextStreamID++
+		logPub, err := h.helperClient.AddPublication("aeron:ipc", logStreamID)
+		require.NoError(t, err)
+		t.Cleanup(func() { _ = logPub.Close() })
+
+		// First connect opens a real publication on the live driver; second connect stops the driver so real
+		// AddPublication returns a non-RegistrationError mid-loop.
+		calls := 0
+		var firstPub *aeron.Publication
+		h.agent.addPublication = func(channel string, streamID int32) (*aeron.Publication, error) {
+			calls++
+			if calls == 1 {
+				pub, err := h.agent.aeronClient.AddPublication(channel, streamID)
+				firstPub = pub
+				return pub, err
+			}
+			h.stopDriver()
+			select {
+			case <-h.md.Exited():
+			case <-time.After(5 * time.Second):
+				require.FailNow(t, "media driver process did not exit")
+			}
+			return h.agent.aeronClient.AddPublication(channel, streamID)
+		}
+
+		beforeErrors := h.agent.errorCounter.Get()
+		h.agent.onJoinLog(0, 1<<20, 1, logPub.SessionID(), logStreamID, false, Leader, "aeron:ipc")
+		h.agent.pollServiceAdapter()
+
+		require.NotNil(t, firstPub)
+		assert.True(t, firstPub.IsClosed(), "partial egress publication opened earlier in loop must be closed")
+		assert.Nil(t, s7.response)
+		assert.Nil(t, s8.response)
+		assert.Equal(t, Role(Follower), h.agent.Role(), "role must not change to Leader when joinActiveLog fails")
+		assert.Equal(t, beforeErrors+1, h.agent.errorCounter.Get())
+		errEntries := logs.FilterLevelExact(zapcore.ErrorLevel).All()
+		var joinErrMsg string
+		for _, entry := range errEntries {
+			if strings.Contains(entry.Message, "joinActiveLog failed") {
+				joinErrMsg = entry.Message
+				break
+			}
+		}
+		require.NotEmpty(t, joinErrMsg, "expected joinActiveLog failed error log, got: %v", errEntries)
+		assert.Contains(t, joinErrMsg, "role=")
+		assert.Contains(t, joinErrMsg, "isStartup=false")
+	})
 }

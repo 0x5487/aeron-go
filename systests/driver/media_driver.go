@@ -65,8 +65,13 @@ func (mediaDriver MediaDriver) Exited() <-chan struct{} {
 }
 
 func StartMediaDriver() (*MediaDriver, error) {
+	return StartMediaDriverWithJar(jarName)
+}
+
+// StartMediaDriverWithJar starts the Java media driver using the given path to the aeron-all jar.
+func StartMediaDriverWithJar(jarPath string) (*MediaDriver, error) {
 	tempDir := aeronUniqueTempDir()
-	cmd := setupCmd(tempDir)
+	cmd := setupCmd(tempDir, jarPath)
 	setupPdeathsig(cmd)
 	logger.Infof("Starting Media Driver with command line: %s", cmd)
 	exited, err := startProcess(cmd)
@@ -136,7 +141,7 @@ func aeronUniqueTempDir() string {
 		id)
 }
 
-func setupCmd(tempDir string) *exec.Cmd {
+func setupCmd(tempDir, jarPath string) *exec.Cmd {
 	cmd := exec.Command(
 		"java",
 		"--add-opens=java.base/sun.nio.ch=ALL-UNNAMED",
@@ -150,7 +155,7 @@ func setupCmd(tempDir string) *exec.Cmd {
 		"-XX:+UnlockDiagnosticVMOptions",
 		"-XX:GuaranteedSafepointInterval=300000",
 		"-cp",
-		jarName,
+		jarPath,
 		mediaDriverClassName,
 	)
 	cmd.Stdout = os.Stdout
